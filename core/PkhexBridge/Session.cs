@@ -14,6 +14,9 @@ internal sealed class Session(int id, OpenedSave opened, string name, History hi
     /// <summary>The Pokémon being edited, if any.</summary>
     public PokemonEditor? Editor { get; set; }
 
+    /// <summary>What the user is about to import, if anything.</summary>
+    public ImportList? Import { get; set; }
+
     /// <summary>What there is to choose from. It depends on the game only, so it stays valid when the save changes.</summary>
     public Lists Lists => _lists ??= new Lists(Save);
     private Lists? _lists;

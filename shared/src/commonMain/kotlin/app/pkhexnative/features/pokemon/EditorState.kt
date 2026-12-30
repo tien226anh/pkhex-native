@@ -14,8 +14,10 @@ import app.pkhexnative.core.PkhexException
 import app.pkhexnative.core.PokemonState
 import app.pkhexnative.core.SaveInfo
 import app.pkhexnative.core.SlotRef
+import app.pkhexnative.core.applySet
 import app.pkhexnative.core.closePokemon
 import app.pkhexnative.core.deletePokemon
+import app.pkhexnative.core.editImport
 import app.pkhexnative.core.legalMoves
 import app.pkhexnative.core.list
 import app.pkhexnative.core.loadPokemon
@@ -23,6 +25,7 @@ import app.pkhexnative.core.pokemonPage
 import app.pkhexnative.core.runAction
 import app.pkhexnative.core.setField
 import app.pkhexnative.core.storePokemon
+import app.pkhexnative.features.exchange.Exchange
 import app.pkhexnative.ui.FormOptions
 import app.pkhexnative.ui.FormState
 import kotlinx.coroutines.CoroutineDispatcher
@@ -62,6 +65,34 @@ class EditorState internal constructor(
         ifChangesMayBeLost("Discard and open") {
             edit { save, _ -> core.loadPokemon(save, at) }
         }
+    }
+
+    /**
+     * Opens a Pokémon that is about to be imported. It stays an unsaved change until it is stored.
+     *
+     * @param at the slot it is for, or null for the first empty one
+     */
+    fun openImport(item: Int, at: SlotRef?, onOpened: () -> Unit) = ifChangesMayBeLost("Discard and open") {
+        app.run {
+            val save = app.save ?: return@run
+            pokemon = withContext(worker) { core.editImport(save, item, at) }
+            problems.clear()
+            legalMoves = null
+            app.updateRecovery()
+            onOpened()
+        }
+    }
+
+    /** Changes the Pokémon to what a Showdown set says. */
+    fun applySet(text: String, onApplied: (notes: List<String>) -> Unit) = app.run {
+        applyTyped()
+        val save = app.save ?: return@run
+        val page = pokemon?.page?.id ?: return@run
+        val applied = withContext(worker) { core.applySet(save, page, text) }
+        pokemon = applied.pokemon
+        problems.clear()
+        app.updateRecovery()
+        onApplied(applied.notes)
     }
 
     fun close() = ifChangesMayBeLost("Discard") {
@@ -115,6 +146,8 @@ class EditorState internal constructor(
             pokemon = now
         }
     }
+
+    fun showExchange(exchange: Exchange) = app.exchange.show(exchange)
 
     // Storing
 
@@ -189,7 +222,7 @@ class EditorState internal constructor(
         }
     }
 
-    private suspend fun applyTyped() {
+    internal suspend fun applyTyped() {
         for ((id, text) in typed.toMap()) {
             val save = app.save ?: return
             val value = if (id.number) text.toLongOrNull()?.let(::JsonPrimitive) else JsonPrimitive(text)

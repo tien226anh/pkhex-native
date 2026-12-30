@@ -126,6 +126,8 @@ class Dragging {
             PointerEventType.Press -> {
                 if (event.buttons.isSecondaryPressed) {
                     hovered?.let(onMenu)
+                    // The menu gets all events from now on, so this would not notice the mouse leaving.
+                    under = null
                 } else if (event.buttons.isPrimaryPressed) {
                     pressed = hovered?.takeIf { it.pokemon != null }?.let { it to change.position }
                 }

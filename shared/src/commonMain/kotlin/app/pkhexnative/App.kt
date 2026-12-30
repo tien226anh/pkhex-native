@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.features.boxes.BoxScreen
+import app.pkhexnative.features.exchange.ExchangeDialogs
 import app.pkhexnative.features.pokemon.PokemonEditor
 import app.pkhexnative.features.save.FoundSaves
 import app.pkhexnative.features.save.SaveActions
@@ -32,10 +33,14 @@ import app.pkhexnative.ui.AppTheme
 import app.pkhexnative.ui.Destination
 import app.pkhexnative.ui.PromptDialog
 import app.pkhexnative.ui.QuestionDialog
+import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
+import kotlinx.coroutines.channels.Channel
 
 @Composable
 fun rememberAppState(): AppState {
@@ -45,30 +50,62 @@ fun rememberAppState(): AppState {
 
 @Composable
 fun App(state: AppState = rememberAppState()) {
+    val pokemonFiles = rememberFilePickerLauncher(FileKitType.File(), FileKitMode.Multiple()) { it?.let(state.exchange::importFiles) }
+    val picture = rememberFilePickerLauncher(FileKitType.Image) { it?.let { file -> state.exchange.importFiles(listOf(file)) } }
+    val pokemonFile = rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { it?.let(state.exchange::writeTo) }
+    var onFolder by remember { mutableStateOf<(PlatformFile) -> Unit>({}) }
+    val target = rememberDirectoryPickerLauncher { it?.let(onFolder) }
     // Save files have many extensions, or none, so the picker does not filter.
     val open = rememberFilePickerLauncher { it?.let(state::open) }
     val export = rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { it?.let(state::exportTo) }
     val folder = rememberDirectoryPickerLauncher { it?.let(state::findSaves) }
-    LaunchedEffect(state) { state.offerRecovery() }
+    LaunchedEffect(state) {
+        state.offerRecovery()
+        for (files in incomingFiles) state.receive(files)
+    }
     AppContent(
         state,
-        onOpen = { open.launch() },
-        onExport = { name -> export.launch(suggestedName = name, defaultExtension = null) },
-        onFind = { folder.launch() },
+        SystemDialogs(
+            open = { open.launch() },
+            exportSave = { name -> export.launch(suggestedName = name, defaultExtension = null) },
+            findSaves = { folder.launch() },
+            importFiles = { pokemonFiles.launch() },
+            importPicture = { picture.launch() },
+            // The name already has its extension.
+            saveFile = { name -> pokemonFile.launch(suggestedName = name, defaultExtension = null) },
+            chooseFolder = {
+                onFolder = it
+                target.launch()
+            },
+        ),
     )
 }
 
+/** Files that another app or the system asked this one to open. */
+internal val incomingFiles = Channel<List<PlatformFile>>(Channel.UNLIMITED)
+
+/** The system's dialogs for files. */
+class SystemDialogs(
+    val open: () -> Unit = {},
+    val exportSave: (suggestedName: String) -> Unit = {},
+    val findSaves: () -> Unit = {},
+    val importFiles: () -> Unit = {},
+    val importPicture: () -> Unit = {},
+    val saveFile: (suggestedName: String) -> Unit = {},
+    val chooseFolder: (onChosen: (PlatformFile) -> Unit) -> Unit = {},
+)
+
 /** The whole app apart from the system's file dialogs. */
 @Composable
-fun AppContent(state: AppState, onOpen: () -> Unit, onExport: (suggestedName: String) -> Unit, onFind: () -> Unit) = AppTheme {
-    val find = onFind.takeIf { state.canSearch }
+fun AppContent(state: AppState, dialogs: SystemDialogs) = AppTheme {
+    val find = dialogs.findSaves.takeIf { state.canSearch }
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.safeDrawingPadding()) {
             val search = state.search
             when {
                 search != null -> FoundSaves(search, { state.open(it.file) }, state::closeSearch, Modifier.fillMaxSize())
-                state.save == null -> Welcome(onOpen, find, Modifier.fillMaxSize())
-                else -> OpenSave(state, onOpen, onExport, find)
+                state.save == null -> Welcome(dialogs.open, find, Modifier.fillMaxSize())
+                else -> OpenSave(state, dialogs, find)
             }
             if (state.loading) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth())
         }
@@ -78,10 +115,12 @@ fun AppContent(state: AppState, onOpen: () -> Unit, onExport: (suggestedName: St
 }
 
 @Composable
-private fun OpenSave(state: AppState, onOpen: () -> Unit, onExport: (String) -> Unit, onFind: (() -> Unit)?) {
+private fun OpenSave(state: AppState, dialogs: SystemDialogs, onFind: (() -> Unit)?) {
     val save = state.save ?: return
     var destination by rememberSaveable { mutableStateOf(Destination.Boxes) }
     val pokemon = state.editor.pokemon.takeIf { destination == Destination.Boxes }
+    // An imported Pokémon can be opened from anywhere.
+    LaunchedEffect(state.editor.pokemon == null) { if (state.editor.pokemon != null) destination = Destination.Boxes }
 
     AdaptiveScaffold(
         destination,
@@ -97,10 +136,11 @@ private fun OpenSave(state: AppState, onOpen: () -> Unit, onExport: (String) -> 
                     BoxScreen(state.boxes, save.boxCount, enabled = !state.loading, pokemon?.at.takeIf { wide }, Modifier.weight(1f))
                 Destination.Save -> {
                     val overwrite = { state.overwrite() }.takeIf { state.canOverwrite }
-                    val actions = SaveActions({ state.export(onExport) }, overwrite, onOpen, onFind, state::selectSlot)
+                    val actions = SaveActions({ state.export(dialogs.exportSave) }, overwrite, dialogs.open, onFind, state::selectSlot)
                     SaveScreen(save, enabled = !state.loading, actions, Modifier.weight(1f))
                 }
             }
         }
     }
+    ExchangeDialogs(state.exchange, state.boxes.box, hasParty = state.boxes.hasParty, dialogs)
 }

@@ -28,18 +28,15 @@ internal sealed partial class PokemonEditor
 
     private void Forget() => (_legality, _suggestedMoves, _suggestedRelearnMoves, _suggestedBall) = (null, null, null, null);
 
-    public PokemonEditor(Session session, SlotRef at)
+    /// <param name="imported">Shown as an edit of what is in the slot now.</param>
+    public PokemonEditor(Session session, SlotRef at, PKM? imported = null)
     {
         (_session, _at) = (session, at);
         _pk = SlotAccess.Read(session.Save, at).Clone();
         _isNew = _pk.Species == 0;
         if (_isNew)
         {
-            _pk = Save.BlankPKM;
-            EntityTemplates.TemplateFields(_pk, Save);
-            // PKHeX picks any game at all if the save does not say which one it is.
-            if (Format >= 3 && (_pk.Version.Generation != Format || _pk.Version == GameVersion.BATREV) && Array.Find(GameUtil.GetVersionsInGeneration(_pk.Context, Save.Version), v => v != GameVersion.BATREV) is > 0 and var version)
-                _pk.Version = version;
+            _pk = CreateBlank(Save);
             UpdateStats();
             UpdateSize();
         }
@@ -50,6 +47,32 @@ internal sealed partial class PokemonEditor
         if (!_pk.PartyStatsPresent)
             UpdateStats(); // most games do not store them in boxes
         _stored = GetContent();
+        if (imported is null)
+            return;
+        _pk = imported.Clone();
+        _trainerChanged = _handlerChanged = true; // both were settled when it was imported
+        if (!_pk.PartyStatsPresent)
+            UpdateStats();
+    }
+
+    /// <summary>A Pokémon of the save's trainer that has no species yet.</summary>
+    public static PKM CreateBlank(SaveFile save)
+    {
+        var pk = save.BlankPKM;
+        EntityTemplates.TemplateFields(pk, save);
+        // PKHeX picks any game at all if the save does not say which one it is.
+        if (pk.Format >= 3 && (pk.Version.Generation != pk.Format || pk.Version == GameVersion.BATREV) && Array.Find(GameUtil.GetVersionsInGeneration(pk.Context, save.Version), v => v != GameVersion.BATREV) is > 0 and var version)
+            pk.Version = version;
+        return pk;
+    }
+
+    /// <summary>Changes the Pokémon to the first Showdown set in a text.</summary>
+    public PokemonImported Import(string page, string text)
+    {
+        var lines = ShowdownText.Split(text).FirstOrDefault() ?? throw new BridgeException("invalid_set", "There is no Showdown set in this text.");
+        List<string> notes = [];
+        var state = Change(page, _ => notes = ShowdownText.Apply(Save, _pk, lines));
+        return new PokemonImported(state, notes);
     }
 
     private SaveFile Save => _session.Save;
@@ -193,7 +216,7 @@ internal sealed partial class PokemonEditor
     }
 
     /// <summary>A copy that is ready to be put in a save.</summary>
-    private PKM Finish()
+    public PKM Finish()
     {
         var pk = _pk.Clone();
         if (pk.Species == 0)

@@ -49,6 +49,8 @@ private fun BoxState.actions(slot: SlotInfo): List<SlotAction> = listOfNotNull(
     }.takeIf { slot.editable },
     SlotAction("Move to…") { carry(slot, copy = false) }.takeIf { slot.editable && slot.pokemon != null },
     SlotAction("Copy to…") { carry(slot, copy = true) }.takeIf { slot.pokemon != null },
+    SlotAction("Import…") { import(slot) }.takeIf { slot.editable },
+    SlotAction("Export…") { export(slot) }.takeIf { slot.pokemon != null },
     SlotAction("Delete", destructive = true) { delete(slot) }.takeIf { slot.editable && slot.pokemon != null },
 )
 

@@ -18,6 +18,8 @@ public static class Dispatcher
         BoxMethods.Register(methods);
         Lists.Register(methods);
         PokemonMethods.Register(methods);
+        ImportMethods.Register(methods);
+        ExportMethods.Register(methods);
         return methods;
     }
 

@@ -90,7 +90,7 @@ internal static class SaveMethods
             throw new BridgeException("invalid_slot", "This file does not have that save.");
         save.CurrentSlot = args.Slot;
         session.Box = 0;
-        session.Editor = null; // it belongs to the other save
+        (session.Editor, session.Import) = (null, null); // they belong to the other save
         return Describe(session);
     }
 

@@ -2,13 +2,18 @@
 
 Browse and edit Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
 the save parsing and legality checking; the interface is Compose Multiplatform. So far it can move and
-edit the Pokémon in your boxes and party, with suggestions for what PKHeX finds illegal, but not the rest of a save.
+edit the Pokémon in your boxes and party, with suggestions for what PKHeX finds illegal, and import and export them, but
+not edit the rest of a save.
 
 Changes only reach a file when you export. On desktop, a file that is replaced is copied first, to the `backups`
 folder in the app's data folder. On phones, unsaved changes are kept if the system closes the app.
 
 To move Pokémon with a mouse, drag them: two Pokémon trade places, Shift copies, and Alt replaces the other one. Right
 click shows all actions. On a touch screen, press and hold.
+
+Pokémon come in and go out as files, Showdown sets, QR codes and whole boxes, from the menu of a slot or box. Pokémon
+from older games are converted where the games allow it. You can also drop files on the desktop window, or open them from
+another app on a phone. QR codes are read on the device. The app only goes online for a link to a team, after asking.
 
 ## Get started
 
@@ -46,6 +51,7 @@ For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and
     core/PkhexBridge    C# wrapper around PKHeX.Core, compiled to a native library with NativeAOT
       Slots             Boxes, party and other places: showing, moving, sorting
       Pokemon           The Pokémon editor. It describes pages of fields, and the app draws them
+      Exchange          Importing and exporting files, Showdown sets, QR codes and box data
     core/include        The C interface it exposes
     shared              Kotlin: the interface to the library, app state and the whole UI
     desktopApp          Desktop window
@@ -64,4 +70,5 @@ When starting Gradle from an IDE, launch the IDE from a shell where mise is acti
 ## Licence
 
 GPL-3.0-or-later, as PKHeX.Core requires. Some code follows PKHeX's Windows app, for example the lists of wallpapers and
-the names of the pictures; comments say where. Not affiliated with Nintendo, The Pokémon Company or PKHeX.
+the names of the pictures; comments say where. QR codes use [QRCoder](https://github.com/Shane32/QRCoder) (MIT) and
+[ZXing.Net](https://github.com/micjahn/ZXing.Net) (Apache-2.0). Not affiliated with Nintendo, The Pokémon Company or PKHeX.

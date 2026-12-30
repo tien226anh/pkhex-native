@@ -1,5 +1,7 @@
 package app.pkhexnative
 
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.ClipEntry
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.filesDir
@@ -7,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.awt.datatransfer.StringSelection
+import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
@@ -16,6 +20,7 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.zip.ZipInputStream
 
 actual fun platform(): Platform {
     FileKit.init("PKHeX Native")
@@ -34,7 +39,32 @@ internal fun desktopPlatform(backups: Path) = Platform(
             }
         }.flowOn(Dispatchers.IO)
     },
+    unpacker = { archive, folder -> withContext(Dispatchers.IO) { unpack(archive, folder.file.toPath()) } },
+    downloader = ::download,
 )
+
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun textClip(text: String) = ClipEntry(StringSelection(text))
+
+/** Opens files that were dropped on the window or that the system handed over. */
+fun receiveFiles(files: List<File>) {
+    if (files.isNotEmpty()) incomingFiles.trySend(files.map(::PlatformFile))
+}
+
+private fun unpack(archive: ByteArray, folder: Path): Int {
+    var written = 0
+    ZipInputStream(archive.inputStream()).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            val file = folder.resolve(entry.name).normalize()
+            if (entry.isDirectory || !file.startsWith(folder) || Files.exists(file)) continue
+            Files.createDirectories(file.parent)
+            Files.write(file, zip.readBytes())
+            written++
+        }
+    }
+    return written
+}
 
 /** The original is only replaced after both the backup and the new file have been written completely. */
 private fun overwrite(file: Path, data: ByteArray, backups: Path, backupName: String): Path {

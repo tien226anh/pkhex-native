@@ -65,9 +65,11 @@ class AppContentTest {
         Box(Modifier.requiredSize(size).testTag("window")) {
             AppContent(
                 state,
-                onOpen = { state.open(PlatformFile(picked)) },
-                onExport = { name -> state.exportTo(PlatformFile(folder.resolve("exported-$name"))) },
-                onFind = { state.findSaves(PlatformFile(folder)) },
+                SystemDialogs(
+                    open = { state.open(PlatformFile(picked)) },
+                    exportSave = { name -> state.exportTo(PlatformFile(folder.resolve("exported-$name"))) },
+                    findSaves = { state.findSaves(PlatformFile(folder)) },
+                ),
             )
         }
     }

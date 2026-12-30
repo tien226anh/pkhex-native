@@ -27,6 +27,7 @@ import app.pkhexnative.core.previewPokemon
 import app.pkhexnative.core.runBoxTool
 import app.pkhexnative.core.setBox
 import app.pkhexnative.core.slotGroups
+import app.pkhexnative.features.exchange.Exchange
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,6 +51,7 @@ class BoxState internal constructor(
     /** The party and the other places outside the boxes. */
     var groups by mutableStateOf<List<SlotGroup>>(emptyList())
         private set
+    val hasParty get() = groups.any { group -> group.slots.any { it.at.area == SlotRef.PARTY } }
     var layout by mutableStateOf<BoxLayout?>(null)
         private set
 
@@ -136,6 +138,9 @@ class BoxState internal constructor(
         loadPreview(slot?.takeIf { it.pokemon != null }?.at)
     }
 
+    /** Whether a dialog is on top. */
+    val covered get() = app.prompt != null || app.question != null || app.exchange.current != null
+
     fun loadPreview(at: SlotRef?) {
         previewJob?.cancel()
         if (at != preview?.first) preview = null
@@ -173,6 +178,20 @@ class BoxState internal constructor(
         carried = null
         if (target.at != moving.slot.at) move(moving.slot.at, target.at, copy = moving.copy)
     }
+
+    /** Asks what to put in a slot. */
+    fun import(slot: SlotInfo) {
+        choose(null)
+        app.exchange.show(Exchange.Import(slot.at))
+    }
+
+    fun export(slot: SlotInfo) {
+        choose(null)
+        app.exchange.show(Exchange.Export(slot.pokemon?.name.orEmpty(), slot.at))
+    }
+
+    /** For the box on screen or all boxes. */
+    fun showExchange(exchange: Exchange) = app.exchange.show(exchange)
 
     // Changing
 
@@ -238,9 +257,9 @@ class BoxState internal constructor(
     }
 
     /** @property editorAt where the Pokémon in the editor is now */
-    private class Change(val save: SaveInfo, val editorAt: SlotRef? = null, val prompt: Prompt? = null)
+    internal class Change(val save: SaveInfo, val editorAt: SlotRef? = null, val prompt: Prompt? = null)
 
-    private fun change(accept: String, action: (SaveInfo) -> Change) = app.editor.ifChangesMayBeLost(accept) {
+    internal fun change(accept: String, action: (SaveInfo) -> Change) = app.editor.ifChangesMayBeLost(accept) {
         app.run {
             val save = app.save ?: return@run
             val changed = withContext(worker) { action(save) }

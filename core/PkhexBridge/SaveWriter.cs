@@ -10,6 +10,8 @@ internal static partial class SaveWriter
     [GeneratedRegex(@" \(\d+\)$")]
     private static partial Regex CopyNumber();
 
+    public static string GetExtension(string name) => Path.GetExtension(CopyNumber().Replace(name, ""));
+
     /// <summary>Returns the finished file. The open save is not changed.</summary>
     /// <param name="name">The name it will be written as. Its extension decides on emulator headers and footers.</param>
     /// <param name="edited">Written instead of the open save.</param>
@@ -24,7 +26,7 @@ internal static partial class SaveWriter
                 save = History.Copy(save);
                 ((IStorageCleanup)save).FixStoragePreWrite();
             }
-            var extension = Path.GetExtension(CopyNumber().Replace(name, ""));
+            var extension = GetExtension(name);
             var data = save.Write(save.Metadata.GetSuggestedFlags(extension)).ToArray();
             if (session.Opened.Zip is { } zip && extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
                 data = ReplaceInZip(zip, data);

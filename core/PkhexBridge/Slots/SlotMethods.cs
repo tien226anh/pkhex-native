@@ -194,8 +194,10 @@ internal static class SlotMethods
         return marks;
     }
 
-    private static PokemonInfo Describe(SaveFile save, SlotRef at, PKM pk) => new(
-        pk.Species, GetSpeciesName(pk), pk.Nickname, pk.CurrentLevel, pk.IsShiny, pk.IsEgg, IsLegal(save, at, pk),
+    private static PokemonInfo Describe(SaveFile save, SlotRef at, PKM pk) => Describe(save, pk, IsLegal(save, at, pk));
+
+    public static PokemonInfo Describe(SaveFile save, PKM pk, bool? legal) => new(
+        pk.Species, GetSpeciesName(pk), pk.Nickname, pk.CurrentLevel, pk.IsShiny, pk.IsEgg, legal,
         SpriteName.Get(pk, save), SpriteName.GetItem(pk));
 
     public static string GetSpeciesName(PKM pk) =>

@@ -29,6 +29,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
+        CFBundleDocumentTypes:
+          # Saves and Pokémon have no file types of their own.
+          - CFBundleTypeName: Save or Pokémon
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.data]
+        LSSupportsOpeningDocumentsInPlace: true
     dependencies:
       - framework: ../shared/build/XCFrameworks/release/Shared.xcframework
         embed: false

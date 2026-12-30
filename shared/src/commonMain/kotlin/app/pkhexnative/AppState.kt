@@ -3,6 +3,7 @@ package app.pkhexnative
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import app.pkhexnative.core.CHOOSE_TYPE
 import app.pkhexnative.core.ExportedSave
 import app.pkhexnative.core.INTERNAL
@@ -22,6 +23,7 @@ import app.pkhexnative.core.redo
 import app.pkhexnative.core.selectSlot
 import app.pkhexnative.core.undo
 import app.pkhexnative.features.boxes.BoxState
+import app.pkhexnative.features.exchange.ExchangeState
 import app.pkhexnative.features.pokemon.EditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.exists
@@ -36,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +89,9 @@ class AppState(
     /** The Pokémon being edited. */
     val editor = EditorState(this, core, worker)
 
+    /** Importing and exporting Pokémon. */
+    val exchange = ExchangeState(this, core, platform, worker)
+
     /** Where the open save came from. Null after restoring a recovery copy. */
     private var file by mutableStateOf<PlatformFile?>(null)
     private var job: Job? = null
@@ -99,6 +105,39 @@ class AppState(
 
     /** Opens a save. If that fails, the save that is already open stays open. */
     fun open(file: PlatformFile) = ifChangesMayBeLost("Discard and open") { load(file) }
+
+    /** Opens files of any kind, such as those dropped on the window: a save, or Pokémon to import. */
+    fun openAny(files: List<PlatformFile>) = run {
+        if (save == null) {
+            files.firstOrNull()?.let(::load)
+            return@run
+        }
+        val saveFile = files.firstOrNull { it.size() <= MAX_SAVE_BYTES && isSave(it) }
+        if (saveFile != null) open(saveFile) else if (files.isNotEmpty()) exchange.importFiles(files)
+    }
+
+    private suspend fun isSave(file: PlatformFile): Boolean {
+        val data = file.readBytes()
+        return try {
+            withContext(worker) { core.preview(data, file.name) }
+            true
+        } catch (_: PkhexException) {
+            false
+        }
+    }
+
+    /**
+     * Opens files from another app. If a question is on screen, such as whether to restore lost changes, that is
+     * answered first: opening a save would throw them away.
+     */
+    suspend fun receive(files: List<PlatformFile>) {
+        while (true) {
+            job?.join()
+            if (prompt == null && question == null) break
+            snapshotFlow { prompt == null && question == null }.first { it }
+        }
+        openAny(files)
+    }
 
     /** Runs [action] at once if there are no unsaved changes, otherwise after asking. */
     fun ifChangesMayBeLost(accept: String, action: () -> Unit) = run {
@@ -135,7 +174,8 @@ class AppState(
             withContext(worker) { core.openSave(data, source.name, choice, unsaved = recovered) }
         } catch (e: PkhexException) {
             if (e.code != UNRECOGNIZED_SAVE) throw e
-            prompt = Prompt("${source.name} could not be opened", e.message.orEmpty(), accept = "Choose the game") {
+            val hint = if (save == null) "\n\nTo import Pokémon, open a save first." else ""
+            prompt = Prompt("${source.name} could not be opened", e.message.orEmpty() + hint, accept = "Choose the game") {
                 load(source, CHOOSE_TYPE, recovered)
             }
             return@run
@@ -153,6 +193,7 @@ class AppState(
         }
         save?.let(core::closeSave)
         editor.reset()
+        exchange.reset()
         save = opened
         boxes.reset(contents)
         file = source.takeUnless { recovered }
@@ -171,6 +212,7 @@ class AppState(
             val current = save ?: return@run
             val changed = withContext(worker) { core.selectSlot(current, slot) }
             editor.reset()
+            exchange.reset()
             boxes.reset(withContext(worker) { boxes.read(changed) })
             save = changed
             updateRecovery()

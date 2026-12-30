@@ -21,6 +21,12 @@ internal sealed record PokemonState(
 internal sealed record PageInfo(string Id, string Title, string? Parent = null);
 
 internal sealed record PokemonStored(SaveInfo Save, PokemonState Pokemon);
+
+internal sealed record PokemonImportArgs(int Save, string Page, string Text);
+
+/// <param name="Notes">What could not be used.</param>
+internal sealed record PokemonImported(PokemonState Pokemon, IReadOnlyList<string> Notes);
+
 internal sealed record LegalMoves(IReadOnlyList<int> Moves);
 
 internal static class PokemonMethods
@@ -36,6 +42,7 @@ internal static class PokemonMethods
             Editor(args.Save).Change(args.Page, form => form.Run(args.Action)));
         methods.Add("pokemon.legalMoves", json.PokemonArgs, json.ResultLegalMoves, (args, _) => new LegalMoves(Editor(args.Save).GetLegalMoves()));
         methods.Add("pokemon.store", json.PokemonArgs, json.ResultPokemonStored, (args, _) => Store(args));
+        methods.Add("pokemon.import", json.PokemonImportArgs, json.ResultPokemonImported, (args, _) => Editor(args.Save).Import(args.Page, args.Text));
         methods.Add("pokemon.close", json.PokemonArgs, json.ResultNothing, (args, _) =>
         {
             Sessions.Get(args.Save).Editor = null;

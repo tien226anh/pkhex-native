@@ -39,6 +39,7 @@ import app.pkhexnative.core.FormOption
 import app.pkhexnative.core.SlotGroup
 import app.pkhexnative.core.SlotInfo
 import app.pkhexnative.core.SlotRef
+import app.pkhexnative.features.exchange.Exchange
 import app.pkhexnative.ui.FormOptions
 import app.pkhexnative.ui.Icons
 import app.pkhexnative.ui.PickerDialog
@@ -120,6 +121,8 @@ private fun BoxMenu(state: BoxState, box: BoxInfo) = Box {
         item(if (state.showsAll) "Show one box" else "Show all boxes") { state.showsAll = !state.showsAll }
         if (!state.showsAll) item("Name, wallpaper and position") { dialog = BoxDialog.Details }
         item("Sort and change") { dialog = BoxDialog.Tools }
+        item("Import Pokémon") { state.showExchange(Exchange.Import(at = null)) }
+        item("Export boxes") { state.showExchange(Exchange.ExportBoxes) }
     }
     val layout = state.layout ?: return@Box
     when (dialog) {
@@ -213,7 +216,7 @@ private fun Slot(state: BoxState, slot: SlotInfo, label: String, selected: SlotR
 @Composable
 private fun HoverPreview(state: BoxState, dragging: Dragging) {
     if (dragging.touch || state.chosen != null) return
-    val at = dragging.hovered?.takeIf { it.pokemon != null && dragging.drag == null }?.at
+    val at = dragging.hovered?.takeIf { it.pokemon != null && dragging.drag == null && !state.covered }?.at
     LaunchedEffect(at, state.revision) {
         state.loadPreview(null)
         if (at != null) {

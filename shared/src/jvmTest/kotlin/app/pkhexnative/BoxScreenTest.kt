@@ -65,7 +65,7 @@ class BoxScreenTest {
         setContent {
             val scope = rememberCoroutineScope()
             state = remember { AppState(PkhexCore(nativeBridge()), scope) }
-            Box(Modifier.requiredSize(size).testTag("window")) { AppContent(state, { state.open(PlatformFile(file)) }, {}, {}) }
+            Box(Modifier.requiredSize(size).testTag("window")) { AppContent(state, SystemDialogs(open = { state.open(PlatformFile(file)) })) }
         }
         onNodeWithText("Open save").performClick()
         waitFor("Sparky")

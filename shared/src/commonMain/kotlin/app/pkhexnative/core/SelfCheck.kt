@@ -1,5 +1,6 @@
 package app.pkhexnative.core
 
+import app.pkhexnative.features.exchange.readPicture
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -39,6 +40,19 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
     val moved = movePokemon(save, SlotRef.box(0, 1), SlotRef.box(2, 3))
     check(moved.at == SlotRef.box(2, 3) && box(moved.save, 2).slots[3].pokemon?.nickname == "Sparky") { "Moving did not work." }
     check(runBoxTool(save, "SortSpecies", box = 0, reverse = false).count == 1) { "Sorting did not work." }
+
+    // Making and reading a QR code uses two more libraries, and Showdown sets use PKHeX's texts.
+    importText(save, "Bolt (Pikachu) @ Light Ball\nAbility: Static\n- Thunderbolt").let {
+        check(it.usable == 1) { "A Showdown set was not read: ${it.items.map { item -> item.problem }}" }
+    }
+    val bolt = storeImport(save, ImportMode.Empty, box = 4)
+    check(box(bolt.save, 4).slots[0].pokemon?.nickname == "Bolt") { "Importing did not work." }
+    clearImport(save)
+    val code = readPicture(exportQr(save, SlotRef.box(4, 0)).picture)
+    check(importPicture(save, "code", code).items.single().pokemon?.nickname == "Bolt") { "The QR code was not read." }
+    clearImport(save)
+    val archive = exportBoxes(save, box = 4, FolderNames.Name, FileNumbers.Slot)
+    check(importFile(save, archive.name, archive.data).usable == 1) { "An archive was not read." }
     closeSave(save)
     return "PKHeX ${check.pkhexVersion}, ${save.game} read"
 }

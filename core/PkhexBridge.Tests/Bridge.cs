@@ -78,9 +78,15 @@ internal static class Bridge
     public static (byte[] Data, int Version) Export(int save, string name = "main", bool includeEditor = false)
     {
         var reply = Ok(Call("save.export", JsonSerializer.Serialize(new { save, name, includeEditor })));
+        return (Take(reply), reply.GetProperty("version").GetInt32());
+    }
+
+    /// <summary>The binary part of a result.</summary>
+    public static byte[] Take(JsonElement reply)
+    {
         var buffer = new byte[reply.GetProperty("length").GetInt32()];
         Xunit.Assert.Equal(buffer.Length, Blobs.Take(reply.GetProperty("blob").GetInt32(), buffer));
-        return (buffer, reply.GetProperty("version").GetInt32());
+        return buffer;
     }
 
     public static bool Dirty(JsonElement info) => info.GetProperty("dirty").GetBoolean();

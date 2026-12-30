@@ -2,6 +2,7 @@ package app.pkhexnative.features.pokemon
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PageInfo
 import app.pkhexnative.core.PokemonState
+import app.pkhexnative.features.exchange.Exchange
 import app.pkhexnative.ui.Icons
 import app.pkhexnative.ui.form
 
@@ -48,11 +50,20 @@ fun PokemonEditor(pokemon: PokemonState, state: EditorState, wide: Boolean, modi
             form(pokemon.page, state)
             val children = pokemon.pages.filter { it.parent == current.id }
             if (children.isNotEmpty()) item("pages") { ChildPages(children, state::showPage) }
-            if (current.id == pokemon.pages.first().id && !pokemon.isNew) {
-                item("delete") { TextButton(state::delete) { Text("Delete from ${state.home}", color = MaterialTheme.colorScheme.error) } }
+            if (current.id == pokemon.pages.first().id) {
+                item("exchange") { ExchangeButtons(state, canExport = pokemon.speciesId != 0) }
+                if (!pokemon.isNew) {
+                    item("delete") { TextButton(state::delete) { Text("Delete from ${state.home}", color = MaterialTheme.colorScheme.error) } }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ExchangeButtons(state: EditorState, canExport: Boolean) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    OutlinedButton({ state.showExchange(Exchange.EditorSet) }) { Text("Paste Showdown set") }
+    OutlinedButton({ state.showExchange(Exchange.Export(state.name, at = null)) }, enabled = canExport) { Text("Export…") }
 }
 
 @Composable

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <NativeLib Condition="'$(NativeLib)' == ''">Shared</NativeLib>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- PKHeX.Core finds properties by name. It is kept whole below, so these warnings do not apply to it. -->
+    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('android-'))">
+    <DefineConstants>$(DefineConstants);ANDROID_RUNTIME</DefineConstants>
+  </PropertyGroup>
+  <!-- Without the mobile SDK workloads, these runtimes come from the NativeAOT runtime packs. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('android-')) Or $(RuntimeIdentifier.StartsWith('ios'))">
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+  </PropertyGroup>
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('ios'))">
+    <AppleMinOSVersion>16.0</AppleMinOSVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('ios'))">
+    <LinkerArg Include="-Wl,-install_name,@rpath/PkhexBridge.framework/PkhexBridge" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="PKHeX.Core" Version="26.12.2" />
+    <!-- With default trimming the batch editor changes nothing and the block editor is empty, without any error. -->
+    <TrimmerRootAssembly Include="PKHeX.Core" />
+  </ItemGroup>
+  <!-- .NET cryptography on Android calls Java classes, which the app has to bundle. -->
+  <Target Name="CopyAndroidCryptographyJar" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('android-'))">
+    <PropertyGroup>
+      <_AndroidJar>@(ResolvedRuntimePack->'%(PackageDirectory)')/runtimes/$(RuntimeIdentifier)/native/libSystem.Security.Cryptography.Native.Android.jar</_AndroidJar>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_AndroidJar)')" Text="Not found: $(_AndroidJar)" />
+    <Copy SourceFiles="$(_AndroidJar)" DestinationFiles="$(PublishDir)dotnet-android-crypto.jar" />
+  </Target>
+</Project>

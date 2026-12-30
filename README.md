@@ -1,0 +1,53 @@
+# PKHeX Native
+
+Browse Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
+the save parsing and legality checking; the interface is Compose Multiplatform. The app only reads saves and
+never changes them.
+
+## Get started
+
+Install [mise](https://mise.jdx.dev), then:
+
+    mise trust && mise install
+    mise run test
+    mise run desktop
+
+`mise run samples` writes sample saves to `core/out/samples` if you have none to open.
+
+## Build
+
+| Platform | Command | Needs |
+|---|---|---|
+| Desktop | `mise run build-desktop` | Builds for the system it runs on. macOS: Xcode command line tools. Linux: `clang` and `zlib1g-dev`. Windows: Visual Studio C++ build tools. |
+| Android | `mise run setup-android` once, then `mise run build-android` | Any desktop system. The APK is for 64-bit ARM. |
+| iOS | `mise run build-ios` | A Mac with full Xcode. |
+
+To build without a local setup, open **Actions > Build > Run workflow** on GitHub and tick the platforms. It never
+runs by itself. The iOS result is a simulator app and an unsigned IPA; an iPhone only accepts it once it is signed.
+
+For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and then `mise run android` or
+`mise run test-android`.
+
+`mise run undo-setup` deletes the virtual device and the Android packages that the two setup tasks installed.
+
+## How it fits together
+
+    core/PkhexBridge    C# wrapper around PKHeX.Core, compiled to a native library with NativeAOT
+    core/include        The C interface it exposes
+    shared              Kotlin: the interface to the library, app state and the whole UI
+    desktopApp          Desktop window
+    androidApp          Android activity
+    iosApp              Swift host for the shared UI
+
+Desktop and Android call the library through JNA, iOS through Kotlin/Native. All of them use one C function,
+`pkx_call`, which takes a method name and JSON. To add a feature, add a method to a `*Methods.cs` file in
+`core/PkhexBridge` and its types to `BridgeJson`, then a matching extension function in `shared/.../core`. The C
+interface stays as it is.
+
+PKHeX.Core finds some properties by name, so it is excluded from trimming. `core.check` tests that on every platform.
+
+When starting Gradle from an IDE, launch the IDE from a shell where mise is active so that it finds `dotnet`.
+
+## Licence
+
+GPL-3.0-or-later, as PKHeX.Core requires. Not affiliated with Nintendo, The Pokémon Company or PKHeX.

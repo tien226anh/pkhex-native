@@ -1,0 +1,32 @@
+# Generates PkhexNative.xcodeproj. Run through `mise run build-ios`.
+name: PkhexNative
+options:
+  bundleIdPrefix: app.pkhexnative
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  PkhexNative:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pkhexnative
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: arm64
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: PKHeX Native
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen: {}
+    dependencies:
+      - framework: ../shared/build/XCFrameworks/release/Shared.xcframework
+        embed: false
+      - framework: ../core/out/ios/PkhexBridge.xcframework
+        embed: true

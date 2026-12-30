@@ -1,0 +1,24 @@
+# .NET
+bin/
+obj/
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+local.properties
+# Native libraries produced by the core build
+/core/out/
+# Generated Xcode project
+/iosApp/*.xcodeproj/
+/iosApp/build/
+# IDE / OS
+.idea/
+*.iml
+.vs/
+.vscode/
+xcuserdata/
+.DS_Store
+# Save files are personal data
+*.sav
+*.dsv
+/iosApp/Info.plist

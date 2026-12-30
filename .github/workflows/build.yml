@@ -1,0 +1,132 @@
+# Runs only when started by hand: Actions > Build > Run workflow, then tick the platforms.
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: macOS desktop
+        type: boolean
+        default: false
+      windows:
+        description: Windows desktop
+        type: boolean
+        default: false
+      linux:
+        description: Linux desktop
+        type: boolean
+        default: false
+      android:
+        description: Android APK
+        type: boolean
+        default: false
+      ios:
+        description: iOS (simulator app and unsigned IPA)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+jobs:
+  macos:
+    if: inputs.macos
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: dotnet java gradle
+      - run: mise run test
+      - run: mise run build-desktop
+      # Zipped because uploads drop the executable bit.
+      - run: ditto -c -k --keepParent "PKHeX Native.app" "$RUNNER_TEMP/PKHeX-Native-macOS-arm64.zip"
+        working-directory: desktopApp/build/compose/binaries/main/app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: ${{ runner.temp }}/PKHeX-Native-macOS-arm64.zip
+          if-no-files-found: error
+
+  windows:
+    if: inputs.windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: dotnet java gradle
+      - run: mise run test
+      - run: mise run build-desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: desktopApp/build/compose/binaries/main/app
+          if-no-files-found: error
+
+  linux:
+    if: inputs.linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev xvfb
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: dotnet java gradle
+      - run: xvfb-run -a mise run test
+      - run: mise run build-desktop
+      - run: tar czf "$RUNNER_TEMP/PKHeX-Native-Linux-x64.tar.gz" "PKHeX Native"
+        working-directory: desktopApp/build/compose/binaries/main/app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: ${{ runner.temp }}/PKHeX-Native-Linux-x64.tar.gz
+          if-no-files-found: error
+
+  android:
+    if: inputs.android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run --yes setup-android
+      - run: mise run build-android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  ios:
+    if: inputs.ios
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: dotnet java gradle xcodegen@2.49.1
+      - run: mise run samples
+      - run: mise run build-ios
+      - name: Test the PKHeX core and start the app in a simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" iosApp/build/derived/Build/Products/Release-iphonesimulator/PkhexNative.app
+          xcrun simctl launch --console-pty "$device" app.pkhexnative \
+            --self-check "$PWD/core/out/samples/brilliant-diamond.bin" | tee iosApp/build/self-check.log
+          grep "self-check passed" iosApp/build/self-check.log
+          xcrun simctl launch "$device" app.pkhexnative
+          sleep 15
+          xcrun simctl io "$device" screenshot iosApp/build/screenshot.png
+          xcrun simctl spawn "$device" launchctl list | grep app.pkhexnative
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: |
+            iosApp/build/PkhexNative-simulator.zip
+            iosApp/build/PkhexNative-unsigned.ipa
+            iosApp/build/screenshot.png
+          if-no-files-found: error

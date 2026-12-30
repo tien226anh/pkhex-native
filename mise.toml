@@ -1,0 +1,80 @@
+# `mise install` gets the tools; `mise tasks` lists what you can run.
+# The GitHub workflow runs these same tasks.
+
+[tools]
+dotnet = "10.0.405"
+java = "temurin-21.0.13.1+2.0.LTS"
+gradle = "9.8.1"
+android-sdk = "24.0"
+
+[env]
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
+[tasks.test]
+description = "Run the C# and desktop Kotlin tests"
+run = "gradle :core:bridgeTest :shared:jvmTest"
+
+[tasks.samples]
+description = "Generate sample saves in core/out/samples"
+run = "gradle :core:sampleSaves"
+
+[tasks.desktop]
+description = "Run the desktop app"
+run = "gradle :desktopApp:run"
+
+[tasks.build-desktop]
+description = "Build the desktop app for this operating system"
+run = "gradle :desktopApp:createDistributable"
+
+[tasks.setup-android]
+description = "Download the Android build packages (about 1.2 GB)"
+confirm = "This downloads Android SDK packages and accepts Google's licence for them (https://developer.android.com/studio/terms). Continue?"
+run = "android --no-metrics sdk install platforms/android-37.1 build-tools/36.0.0 platform-tools ndk/29.0.14206865"
+
+[tasks.build-android]
+description = "Build an installable debug APK"
+run = "gradle :androidApp:assembleDebug"
+
+[tasks.setup-emulator]
+description = "Download the Android emulator and create a virtual device named pkhex"
+confirm = "This downloads the Android emulator and a system image, and accepts Google's licence for them (https://developer.android.com/studio/terms). Continue?"
+run = [
+    "android --no-metrics sdk install emulator system-images/android-37.0/default/arm64-v8a",
+    "echo no | avdmanager create avd --force --name pkhex --package 'system-images;android-37.0;default;arm64-v8a'",
+]
+
+# Keep the packages here in step with setup-android and setup-emulator.
+[tasks.undo-setup]
+description = "Delete what setup-android and setup-emulator installed"
+confirm = "This deletes the pkhex virtual device with everything on it, and the Android SDK packages from setup-android and setup-emulator. Other projects using the same SDK lose them too. Continue?"
+run = [
+    "if avdmanager list avd --compact | grep -qx pkhex; then avdmanager delete avd --name pkhex; fi",
+    """
+    if android --no-metrics sdk list | grep -qE '^ *(platforms/android-37.0|build-tools/36.0.0|platform-tools|ndk/29.0.14206865|emulator|system-images/android-37.0/default/arm64-v8a) '; then
+        android --no-metrics sdk remove platforms/android-37.0 build-tools/36.0.0 platform-tools ndk/29.0.14206865 emulator system-images/android-37.0/default/arm64-v8a
+    fi
+    """,
+    # Without this, Gradle may download the packages again on the next build.
+    'rm -f "$ANDROID_HOME/licenses/android-sdk-license"',
+]
+
+[tasks.emulator]
+description = "Start the virtual device"
+run = '"$ANDROID_HOME/emulator/emulator" -avd pkhex'
+
+[tasks.android]
+description = "Install and open the app on the connected device or emulator"
+run = [
+    "gradle :androidApp:installDebug",
+    '"$ANDROID_HOME/platform-tools/adb" shell am start -n app.pkhexnative/.MainActivity',
+]
+
+[tasks.test-android]
+description = "Run the on-device tests"
+run = "gradle :androidApp:connectedDebugAndroidTest"
+
+[tasks.build-ios]
+description = "Build the iOS app (needs a Mac with full Xcode)"
+run = "bash iosApp/build.sh"
+tools.xcodegen = "2.49.1"

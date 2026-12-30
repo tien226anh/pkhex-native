@@ -25,6 +25,6 @@ class OnDeviceTest {
 
     @Test
     fun rejectsOtherFiles() {
-        assertThrows(PkhexException::class.java) { core.openSave(ByteArray(1000)) }
+        assertThrows(PkhexException::class.java) { core.openSave(ByteArray(1000), "main") }
     }
 }

@@ -1,30 +1,18 @@
 using System.Text;
-using System.Text.Json;
 using PKHeX.Core;
 using PkhexBridge;
 using SampleSaves;
 using Xunit;
+using static Bridge;
 
 public class BridgeTests
 {
-    private static JsonElement Call(string method, string json = "{}", byte[]? data = null) =>
-        JsonDocument.Parse(Dispatcher.Call(method, json, data)).RootElement;
-
-    private static JsonElement Ok(JsonElement result) =>
-        result.TryGetProperty("ok", out var ok) ? ok : throw new Exception(result.ToString());
-
-    private static string? ErrorCode(JsonElement result) => result.GetProperty("error").GetProperty("code").GetString();
-
-    private static int Open(byte[] data) => Ok(Call("save.open", data: data)).GetProperty("save").GetInt32();
-    private static JsonElement Box(int save, int index) => Call("slots.box", $$"""{"save":{{save}},"index":{{index}}}""");
-    private static JsonElement Close(int save) => Call("save.close", $$"""{"save":{{save}}}""");
-
     [Theory]
     [InlineData(GameVersion.B2, 5, 24)]
     [InlineData(GameVersion.BD, 8, 40)]
     public void Open_describes_the_save(GameVersion version, int generation, int boxes)
     {
-        var save = Ok(Call("save.open", data: Samples.Create(version)));
+        var save = Ok(Call("save.open", data: Samples.Create(version))).GetProperty("save");
         Assert.Equal(generation, save.GetProperty("generation").GetInt32());
         Assert.Equal("Ash", save.GetProperty("trainerName").GetString());
         Assert.Equal(boxes, save.GetProperty("boxCount").GetInt32());
@@ -40,20 +28,20 @@ public class BridgeTests
         var save = Open(Samples.Create(version));
         var box = Ok(Box(save, 0));
         Assert.NotEqual("", box.GetProperty("name").GetString());
-        Assert.Equal(30, box.GetProperty("slotCount").GetInt32());
+        Assert.Equal(30, box.GetProperty("slots").GetArrayLength());
 
-        var pokemon = box.GetProperty("pokemon").EnumerateArray().ToArray();
+        var pokemon = Pokemon(box);
         Assert.Equal(2, pokemon.Length);
         Assert.True(pokemon[0].GetProperty("legal").GetBoolean());
 
         var pikachu = pokemon[1];
-        Assert.Equal(1, pikachu.GetProperty("slot").GetInt32());
+        Assert.Equal(pikachu.ToString(), box.GetProperty("slots")[1].GetProperty("pokemon").ToString());
         Assert.Equal("Pikachu", pikachu.GetProperty("species").GetString());
         Assert.Equal("Sparky", pikachu.GetProperty("nickname").GetString());
         Assert.Equal(50, pikachu.GetProperty("level").GetInt32());
         Assert.True(pikachu.GetProperty("shiny").GetBoolean());
         Assert.False(pikachu.GetProperty("legal").GetBoolean());
-        Assert.NotEqual("", pikachu.GetProperty("legalityReport").GetString());
+        Assert.Equal("25s", pikachu.GetProperty("sprite").GetString());
         Close(save);
     }
 

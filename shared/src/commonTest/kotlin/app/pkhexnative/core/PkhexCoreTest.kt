@@ -12,25 +12,25 @@ class PkhexCoreTest {
         override fun takeBlob(blob: Int, length: Int) = null
     }
 
-    private val save = SaveInfo(3, "Black 2", 5, "Ash", 7, 24, 2)
+    private val save = SaveInfo(3, "main", "Black 2", 5, "Ash", 7, "1:00", 24, 2, dirty = true)
 
     @Test
     fun readsASave() {
-        val json = """{"ok":{"save":3,"game":"Black 2","generation":5,"trainerName":"Ash","trainerId":7,"boxCount":24,"currentBox":2,"added":"later"}}"""
-        assertEquals(save, PkhexCore(FakeBridge(json)).openSave(byteArrayOf()))
+        val json = """{"ok":{"save":{"save":3,"name":"main","game":"Black 2","generation":5,"trainerName":"Ash","trainerId":7,"playTime":"1:00","boxCount":24,"currentBox":2,"dirty":true,"added":"later"}}}"""
+        assertEquals(save, PkhexCore(FakeBridge(json)).openSave(byteArrayOf(), "main").save)
     }
 
     @Test
     fun sendsArguments() {
-        val bridge = FakeBridge("""{"ok":{"index":4,"name":"Box 5","slotCount":30,"pokemon":[]}}""")
+        val bridge = FakeBridge("""{"ok":{"index":4,"name":"Box 5","slots":[]}}""")
         PkhexCore(bridge).box(save, 4)
-        assertEquals("""slots.box {"save":3,"index":4}""", bridge.calls.single())
+        assertEquals("""slots.box {"save":3,"index":4,"peek":false}""", bridge.calls.single())
     }
 
     @Test
     fun reportsBridgeErrors() {
         val json = """{"error":{"code":"unrecognized_save","message":"Not a save."}}"""
-        val error = assertFailsWith<PkhexException> { PkhexCore(FakeBridge(json)).openSave(byteArrayOf()) }
+        val error = assertFailsWith<PkhexException> { PkhexCore(FakeBridge(json)).openSave(byteArrayOf(), "main") }
         assertEquals("unrecognized_save", error.code)
         assertEquals("Not a save.", error.message)
     }

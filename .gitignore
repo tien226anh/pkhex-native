@@ -11,6 +11,7 @@ local.properties
 # Generated Xcode project
 /iosApp/*.xcodeproj/
 /iosApp/build/
+/iosApp/compose-resources/
 # IDE / OS
 .idea/
 *.iml

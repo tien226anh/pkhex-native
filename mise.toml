@@ -15,6 +15,19 @@ DOTNET_NOLOGO = "1"
 description = "Run the C# and desktop Kotlin tests"
 run = "gradle :core:bridgeTest :shared:jvmTest"
 
+[tasks.test-data]
+description = "Download PKHeX's own legality test files (1 MB), which the C# tests then use too"
+run = [
+    "rm -rf core/out/pkhex",
+    # Keep the version in step with the PKHeX.Core package.
+    "git -c advice.detachedHead=false clone --quiet --depth 1 --branch 26.12.02 --filter=blob:none --sparse https://github.com/kwsch/PKHeX.git core/out/pkhex",
+    "git -C core/out/pkhex sparse-checkout set Tests/PKHeX.Core.Tests/Legality",
+]
+
+[tasks.sprites]
+description = "Download the pictures of Pokémon and items (14 MB). Builds after this include them"
+run = "bash core/sprites.sh"
+
 [tasks.samples]
 description = "Generate sample saves in core/out/samples"
 run = "gradle :core:sampleSaves"
@@ -51,8 +64,8 @@ confirm = "This deletes the pkhex virtual device with everything on it, and the 
 run = [
     "if avdmanager list avd --compact | grep -qx pkhex; then avdmanager delete avd --name pkhex; fi",
     """
-    if android --no-metrics sdk list | grep -qE '^ *(platforms/android-37.0|build-tools/36.0.0|platform-tools|ndk/29.0.14206865|emulator|system-images/android-37.0/default/arm64-v8a) '; then
-        android --no-metrics sdk remove platforms/android-37.0 build-tools/36.0.0 platform-tools ndk/29.0.14206865 emulator system-images/android-37.0/default/arm64-v8a
+    if android --no-metrics sdk list | grep -qE '^ *(platforms/android-37.1|build-tools/36.0.0|platform-tools|ndk/29.0.14206865|emulator|system-images/android-37.0/default/arm64-v8a) '; then
+        android --no-metrics sdk remove platforms/android-37.1 build-tools/36.0.0 platform-tools ndk/29.0.14206865 emulator system-images/android-37.0/default/arm64-v8a
     fi
     """,
     # Without this, Gradle may download the packages again on the next build.

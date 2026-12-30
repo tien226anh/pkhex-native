@@ -13,7 +13,11 @@ struct PkhexNativeApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { ComposeView().ignoresSafeArea() }
+        WindowGroup {
+            ComposeView()
+                .ignoresSafeArea()
+                .onOpenURL { Platform_iosKt.receiveFile(url: $0) }
+        }
     }
 }
 

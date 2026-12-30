@@ -15,6 +15,12 @@ public static class Dispatcher
         CoreMethods.Register(methods);
         SaveMethods.Register(methods);
         SlotMethods.Register(methods);
+        BoxMethods.Register(methods);
+        Lists.Register(methods);
+        PokemonMethods.Register(methods);
+        ImportMethods.Register(methods);
+        ExportMethods.Register(methods);
+        FormMethods.Register(methods);
         return methods;
     }
 

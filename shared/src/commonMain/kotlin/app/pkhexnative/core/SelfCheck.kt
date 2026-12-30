@@ -1,6 +1,7 @@
 package app.pkhexnative.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class CoreCheck(val pkhexVersion: String, val batchEditor: Boolean, val blocks: Int, val cryptography: Boolean)
@@ -26,6 +27,14 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
     val changed = deletePokemon(save, 0, 1)
     check(changed.dirty && box(changed, 0).pokemon.size == 1) { "Deleting did not work." }
     check(!undo(changed).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the save." }
+
+    // PKHeX finds ribbons through reflection.
+    val ribbons = loadPokemon(save, 0, 1, "ribbons").page.sections.sumOf { it.fields.size }
+    check(ribbons > 50) { "Only $ribbons ribbons were found." }
+    setField(save, "main", "nickname", JsonPrimitive("Bolt"))
+    val stored = storePokemon(save, "main").save
+    check(box(stored, 0).pokemon[1].nickname == "Bolt") { "Editing did not work." }
+    check(!undo(stored).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the Pokémon." }
     closeSave(save)
     return "PKHeX ${check.pkhexVersion}, ${save.game} read"
 }

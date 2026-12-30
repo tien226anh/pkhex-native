@@ -11,6 +11,13 @@ internal sealed class Session(int id, OpenedSave opened, string name, History hi
     public History History => history;
     public SaveFile Save => history.Save;
 
+    /// <summary>The Pokémon being edited, if any.</summary>
+    public PokemonEditor? Editor { get; set; }
+
+    /// <summary>What there is to choose from. It depends on the game only, so it stays valid when the save changes.</summary>
+    public Lists Lists => _lists ??= new Lists(Save);
+    private Lists? _lists;
+
     /// <summary>The box the app shows.</summary>
     public int Box { get; set; } = opened.Save.CurrentBox;
 

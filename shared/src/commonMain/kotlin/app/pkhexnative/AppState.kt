@@ -9,13 +9,11 @@ import app.pkhexnative.core.ExportedSave
 import app.pkhexnative.core.OpenQuestion
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
-import app.pkhexnative.core.PokemonInfo
 import app.pkhexnative.core.SaveInfo
 import app.pkhexnative.core.SavePreview
 import app.pkhexnative.core.UNRECOGNIZED_SAVE
 import app.pkhexnative.core.box
 import app.pkhexnative.core.closeSave
-import app.pkhexnative.core.deletePokemon
 import app.pkhexnative.core.export
 import app.pkhexnative.core.isCandidate
 import app.pkhexnative.core.markExported
@@ -24,6 +22,7 @@ import app.pkhexnative.core.preview
 import app.pkhexnative.core.redo
 import app.pkhexnative.core.selectSlot
 import app.pkhexnative.core.undo
+import app.pkhexnative.features.pokemon.EditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.exists
 import io.github.vinceglb.filekit.name
@@ -83,6 +82,9 @@ class AppState(
     var search by mutableStateOf<Search?>(null)
         private set
 
+    /** The Pokémon being edited. */
+    val editor = EditorState(this, core, worker)
+
     /** Where the open save came from. Null after restoring a recovery copy. */
     private var file by mutableStateOf<PlatformFile?>(null)
     private var job: Job? = null
@@ -100,8 +102,12 @@ class AppState(
     /** Runs [action] at once if there are no unsaved changes, otherwise after asking. */
     fun ifChangesMayBeLost(accept: String, action: () -> Unit) = run {
         val current = save
-        if (current?.dirty == true) {
-            val text = "${current.name} has changes you have not exported. They will be lost."
+        if (current != null && (current.dirty || editor.hasChanges)) {
+            val text = if (current.dirty) {
+                "${current.name} has changes you have not exported. They will be lost."
+            } else {
+                "The changes to ${editor.name} are not in the box yet. They will be lost."
+            }
             prompt = Prompt("Discard your changes?", text, accept, onAccept = action)
         } else {
             action()
@@ -145,6 +151,7 @@ class AppState(
             throw e
         }
         save?.let(core::closeSave)
+        editor.reset()
         save = opened
         box = firstBox
         file = source.takeUnless { recovered }
@@ -163,16 +170,23 @@ class AppState(
 
     fun redo() = change(core::redo)
 
-    fun delete(pokemon: PokemonInfo) {
-        val index = box?.index ?: return
-        change { core.deletePokemon(it, index, pokemon.slot) }
+    fun selectSlot(slot: Int) = editor.ifChangesMayBeLost("Discard and switch") {
+        run {
+            val current = save ?: return@run
+            val changed = withContext(worker) { core.selectSlot(current, slot) }
+            editor.reset()
+            show(changed)
+        }
     }
-
-    fun selectSlot(slot: Int) = change { core.selectSlot(it, slot) }
 
     private fun change(action: (SaveInfo) -> SaveInfo) = run {
         val current = save ?: return@run
         val changed = withContext(worker) { action(current) }
+        show(changed)
+        editor.refresh(changed)
+    }
+
+    internal suspend fun show(changed: SaveInfo) {
         save = changed
         updateRecovery()
         box = withContext(worker) { currentBox(changed) }
@@ -183,10 +197,33 @@ class AppState(
     // Exporting
 
     /** Checks that the save can be exported before asking where to put it. */
-    fun export(choosePlace: (suggestedName: String) -> Unit) = run {
-        val current = save ?: return@run
-        withContext(worker) { core.export(current, current.name) }
-        choosePlace(current.name)
+    fun export(choosePlace: (suggestedName: String) -> Unit) = withEditedPokemon {
+        run {
+            val current = save ?: return@run
+            withContext(worker) { core.export(current, current.name) }
+            choosePlace(current.name)
+        }
+    }
+
+    /** An edited Pokémon that is not in the box would be missing from the file, so this asks about it. */
+    private fun withEditedPokemon(action: () -> Unit) = run {
+        if (editor.hasChanges) {
+            prompt = Prompt(
+                title = "Include the changes to ${editor.name}?",
+                text = "They are not in the box yet.",
+                accept = "Save to box",
+                decline = "Leave out",
+                onDecline = action,
+                onAccept = {
+                    run {
+                        editor.storeNow()
+                        action()
+                    }
+                },
+            )
+        } else {
+            action()
+        }
     }
 
     /** Writes to a place the user chose. The system's dialog has already asked about replacing a file. */
@@ -206,8 +243,10 @@ class AppState(
     fun overwrite() {
         val overwriter = platform.overwriter ?: return
         val target = file ?: return
-        prompt = Prompt("Overwrite ${target.name}?", "The current file is copied to a backup first.", accept = "Overwrite") {
-            write(target) { "The previous version is in ${overwriter.overwrite(target, it.data, it.backupName)}" }
+        withEditedPokemon {
+            prompt = Prompt("Overwrite ${target.name}?", "The current file is copied to a backup first.", accept = "Overwrite") {
+                write(target) { "The previous version is in ${overwriter.overwrite(target, it.data, it.backupName)}" }
+            }
         }
     }
 
@@ -221,16 +260,16 @@ class AppState(
     }
 
     /** Writes the recovery copy while there are unsaved changes, and deletes it when there are none. */
-    private fun updateRecovery() {
+    internal fun updateRecovery() {
         val recovery = platform.recovery ?: return
         val previous = recoveryJob
         recoveryJob = scope.launch {
             previous?.cancelAndJoin()
             val current = save
             try {
-                if (current?.dirty == true) {
+                if (current != null && (current.dirty || editor.pokemon?.dirty == true)) {
                     delay(300) // several quick edits need only one copy
-                    recovery.write(current.name, withContext(worker) { core.export(current, current.name) }.data)
+                    recovery.write(current.name, withContext(worker) { core.export(current, current.name, includeEditor = true) }.data)
                 } else {
                     recovery.clear()
                 }
@@ -277,6 +316,10 @@ class AppState(
 
     // Prompts
 
+    internal fun ask(prompt: Prompt) {
+        this.prompt = prompt
+    }
+
     fun acceptPrompt() = prompt?.also { prompt = null }?.onAccept?.invoke()
 
     fun declinePrompt() = prompt?.also { prompt = null }?.onDecline?.invoke()
@@ -293,7 +336,7 @@ class AppState(
     }
 
     /** Runs actions one after another. */
-    private fun run(action: suspend () -> Unit) {
+    internal fun run(action: suspend () -> Unit) {
         val previous = job
         job = scope.launch {
             previous?.join()

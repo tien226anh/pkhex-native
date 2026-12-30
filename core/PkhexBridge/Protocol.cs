@@ -44,6 +44,15 @@ internal sealed record Nothing;
 [JsonSerializable(typeof(BoxArgs))]
 [JsonSerializable(typeof(Result<BoxInfo>))]
 [JsonSerializable(typeof(SlotArgs))]
+[JsonSerializable(typeof(ListArgs))]
+[JsonSerializable(typeof(Result<ListResult>))]
+[JsonSerializable(typeof(PokemonLoadArgs))]
+[JsonSerializable(typeof(PokemonArgs))]
+[JsonSerializable(typeof(PokemonSetArgs))]
+[JsonSerializable(typeof(PokemonActionArgs))]
+[JsonSerializable(typeof(Result<PokemonState>))]
+[JsonSerializable(typeof(Result<PokemonStored>))]
+[JsonSerializable(typeof(Result<LegalMoves>))]
 internal sealed partial class BridgeJson : JsonSerializerContext;
 
 /// <summary>The methods a caller can use, by name.</summary>

@@ -1,0 +1,218 @@
+package app.pkhexnative.features.pokemon
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.pkhexnative.AppState
+import app.pkhexnative.Prompt
+import app.pkhexnative.core.FormAction
+import app.pkhexnative.core.FormField
+import app.pkhexnative.core.FormOption
+import app.pkhexnative.core.PkhexCore
+import app.pkhexnative.core.PkhexException
+import app.pkhexnative.core.PokemonState
+import app.pkhexnative.core.SaveInfo
+import app.pkhexnative.core.closePokemon
+import app.pkhexnative.core.deletePokemon
+import app.pkhexnative.core.legalMoves
+import app.pkhexnative.core.list
+import app.pkhexnative.core.loadPokemon
+import app.pkhexnative.core.pokemonPage
+import app.pkhexnative.core.runAction
+import app.pkhexnative.core.setField
+import app.pkhexnative.core.storePokemon
+import app.pkhexnative.ui.FormOptions
+import app.pkhexnative.ui.FormState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+
+/** The Pokémon being edited. Its changes reach the save when the user puts it in the box. */
+class EditorState internal constructor(
+    private val app: AppState,
+    private val core: PkhexCore,
+    private val worker: CoroutineDispatcher,
+) : FormState {
+    var pokemon by mutableStateOf<PokemonState?>(null)
+        private set
+
+    private data class FieldId(val page: String, val field: String, val number: Boolean)
+
+    /** Text that is not applied yet. It is applied when the user leaves the field, and before anything else happens. */
+    private val typed = mutableStateMapOf<FieldId, String>()
+    private val problems = mutableStateMapOf<FieldId, String>()
+    private val lists = mutableStateMapOf<String, List<FormOption>>()
+    private var legalMoves by mutableStateOf<Set<Int>?>(null)
+
+    /** Whether there is anything to lose that is not in the box. */
+    val hasChanges get() = pokemon?.dirty == true || typed.isNotEmpty()
+
+    val name get() = pokemon?.let { if (it.egg) "Egg" else it.nickname.ifEmpty { it.species } }.orEmpty()
+
+    // Opening and closing
+
+    fun open(box: Int, slot: Int) {
+        if (pokemon?.let { it.box == box && it.slot == slot } == true) return
+        ifChangesMayBeLost("Discard and open") {
+            edit { save, _ -> core.loadPokemon(save, box, slot) }
+        }
+    }
+
+    fun close() = ifChangesMayBeLost("Discard") {
+        app.run {
+            val save = app.save ?: return@run
+            withContext(worker) { core.closePokemon(save) }
+            clear()
+            app.updateRecovery()
+        }
+    }
+
+    fun ifChangesMayBeLost(accept: String, action: () -> Unit) = app.run {
+        if (hasChanges) {
+            app.ask(Prompt("Discard the changes to $name?", "They are not in the box yet, so they will be lost.", accept, onAccept = {
+                typed.clear()
+                action()
+            }))
+        } else {
+            action()
+        }
+    }
+
+    /** For when another save is open, whose lists differ. */
+    internal fun reset() {
+        clear()
+        lists.clear()
+    }
+
+    private fun clear() {
+        pokemon = null
+        typed.clear()
+        problems.clear()
+        legalMoves = null
+    }
+
+    /** Shows what is in the slot after the save changed in another way. Unfinished edits stay. */
+    internal suspend fun refresh(save: SaveInfo) {
+        val current = pokemon ?: return
+        if (hasChanges) return
+        val now = withContext(worker) { core.loadPokemon(save, current.box, current.slot, current.page.id) }
+        if (now.isNew && !current.isNew) {
+            withContext(worker) { core.closePokemon(save) }
+            clear()
+        } else {
+            pokemon = now
+        }
+    }
+
+    // Storing
+
+    fun store() = app.run { storeNow() }
+
+    internal suspend fun storeNow() {
+        applyTyped()
+        val save = app.save ?: return
+        val current = pokemon ?: return
+        val stored = withContext(worker) { core.storePokemon(save, current.page.id) }
+        pokemon = stored.pokemon
+        app.show(stored.save)
+    }
+
+    fun delete() {
+        val current = pokemon ?: return
+        ifChangesMayBeLost("Delete it") {
+            app.run {
+                val save = app.save ?: return@run
+                val changed = withContext(worker) {
+                    core.deletePokemon(save, current.box, current.slot).also { core.closePokemon(it) }
+                }
+                clear()
+                app.show(changed)
+            }
+        }
+    }
+
+    // Editing
+
+    fun showPage(id: String) = edit { save, _ -> core.pokemonPage(save, id) }
+
+    override fun set(field: FormField, value: JsonElement) = edit { save, page -> core.setField(save, page, field.id, value) }
+
+    override fun run(action: FormAction) {
+        val act = { edit { save, page -> core.runAction(save, page, action.id) } }
+        if (action.confirm == null) act() else app.ask(Prompt(action.label, action.confirm, accept = "Change", onAccept = act))
+    }
+
+    private fun edit(change: (SaveInfo, page: String) -> PokemonState) = app.run {
+        applyTyped()
+        val save = app.save ?: return@run
+        val page = pokemon?.page?.id.orEmpty()
+        pokemon = withContext(worker) { change(save, page) }
+        problems.clear()
+        app.updateRecovery()
+    }
+
+    // Typing
+
+    private fun id(field: FormField) = FieldId(pokemon?.page?.id.orEmpty(), field.id, field.kind == FormField.INT)
+
+    override fun text(field: FormField): String = typed[id(field)] ?: field.value?.content.orEmpty()
+
+    override fun problem(field: FormField): String? = problems[id(field)]
+
+    override fun type(field: FormField, text: String) {
+        val id = id(field)
+        problems.remove(id)
+        if (text == field.value?.content) typed.remove(id) else typed[id] = text
+    }
+
+    override fun finishTyping() {
+        if (typed.isEmpty()) return
+        app.run {
+            try {
+                applyTyped()
+                app.updateRecovery()
+            } catch (_: PkhexException) {
+                // The field shows the problem and keeps the text, so it can be corrected.
+            }
+        }
+    }
+
+    private suspend fun applyTyped() {
+        for ((id, text) in typed.toMap()) {
+            val save = app.save ?: return
+            val value = if (id.number) text.toLongOrNull()?.let(::JsonPrimitive) else JsonPrimitive(text)
+            if (value != null) {
+                pokemon = try {
+                    withContext(worker) { core.setField(save, id.page, id.field, value) }
+                } catch (e: PkhexException) {
+                    problems[id] = e.message.orEmpty()
+                    throw e
+                }
+            }
+            if (typed[id] == text) typed.remove(id)
+        }
+    }
+
+    // Options
+
+    override fun options(field: FormField): FormOptions? {
+        val options = field.options ?: lists[field.list] ?: return null
+        val moves = if (field.list == MOVES) legalMoves ?: return null else return FormOptions(options)
+        return FormOptions(options, recommended = moves, recommendedLabel = "Legal")
+    }
+
+    override fun loadOptions(field: FormField) {
+        val name = field.list ?: return
+        app.run {
+            val save = app.save ?: return@run
+            if (name == MOVES) legalMoves = withContext(worker) { core.legalMoves(save) }
+            if (name !in lists) lists[name] = withContext(worker) { core.list(save, name) }
+        }
+    }
+
+    private companion object {
+        const val MOVES = "moves"
+    }
+}

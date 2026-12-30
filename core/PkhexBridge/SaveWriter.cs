@@ -12,11 +12,12 @@ internal static partial class SaveWriter
 
     /// <summary>Returns the finished file. The open save is not changed.</summary>
     /// <param name="name">The name it will be written as. Its extension decides on emulator headers and footers.</param>
-    public static byte[] Write(Session session, string name)
+    /// <param name="edited">Written instead of the open save.</param>
+    public static byte[] Write(Session session, string name, SaveFile? edited = null)
     {
         try
         {
-            var save = session.Save;
+            var save = edited ?? session.Save;
             if (save is IStorageCleanup)
             {
                 // These games do not allow gaps in their boxes.

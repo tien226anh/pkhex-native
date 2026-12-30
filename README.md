@@ -1,8 +1,8 @@
 # PKHeX Native
 
-Browse Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
-the save parsing and legality checking; the interface is Compose Multiplatform. Editing is limited to deleting
-Pokémon from boxes so far.
+Browse and edit Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
+the save parsing and legality checking; the interface is Compose Multiplatform. So far it can edit the Pokémon in
+your boxes, with suggestions for what PKHeX finds illegal, but not the rest of a save.
 
 Changes only reach a file when you export. On desktop, a file that is replaced is copied first, to the `backups`
 folder in the app's data folder. On phones, unsaved changes are kept if the system closes the app.
@@ -14,6 +14,8 @@ Install [mise](https://mise.jdx.dev), then:
     mise trust && mise install
     mise run test
     mise run desktop
+
+`mise run test-data` downloads PKHeX's own legality test files, and `mise run test` then compares the editor with them.
 
 `mise run samples` writes sample saves to `core/out/samples` if you have none to open.
 
@@ -36,6 +38,7 @@ For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and
 ## How it fits together
 
     core/PkhexBridge    C# wrapper around PKHeX.Core, compiled to a native library with NativeAOT
+      Pokemon           The Pokémon editor. It describes pages of fields, and the app draws them
     core/include        The C interface it exposes
     shared              Kotlin: the interface to the library, app state and the whole UI
     desktopApp          Desktop window
@@ -45,7 +48,7 @@ For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and
 Desktop and Android call the library through JNA, iOS through Kotlin/Native. All of them use one C function,
 `pkx_call`, which takes a method name and JSON. To add a feature, add a method to a `*Methods.cs` file in
 `core/PkhexBridge` and its types to `BridgeJson`, then a matching extension function in `shared/.../core`. The C
-interface stays as it is.
+interface stays as it is. A new field for Pokémon only needs a line in one of the `PokemonEditor.*.cs` files.
 
 PKHeX.Core finds some properties by name, so it is excluded from trimming. `core.check` tests that on every platform.
 

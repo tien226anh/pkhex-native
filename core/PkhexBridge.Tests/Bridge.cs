@@ -1,6 +1,9 @@
 using System.Text.Json;
 using PkhexBridge;
 
+// PKHeX keeps settings in static fields. The bridge takes care of that, but tests also use PKHeX directly.
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
+
 /// <summary>Calls the bridge the way the apps do.</summary>
 internal static class Bridge
 {
@@ -26,9 +29,43 @@ internal static class Bridge
     public static JsonElement Delete(int save, int box, int slot) =>
         Call("slots.delete", $$"""{"save":{{save}},"box":{{box}},"slot":{{slot}}}""");
 
-    public static (byte[] Data, int Version) Export(int save, string name = "main")
+    public static JsonElement Load(int save, int slot = 0, string page = "main") =>
+        Ok(Call("pokemon.load", JsonSerializer.Serialize(new { save, box = 0, slot, page })));
+    public static JsonElement Page(int save, string page) => Ok(Call("pokemon.page", JsonSerializer.Serialize(new { save, page })));
+    public static JsonElement TrySet(int save, string page, string field, object? value) =>
+        Call("pokemon.set", JsonSerializer.Serialize(new { save, page, field, value }));
+    public static JsonElement Set(int save, string page, string field, object? value) => Ok(TrySet(save, page, field, value));
+    public static JsonElement Act(int save, string page, string action) =>
+        Ok(Call("pokemon.action", JsonSerializer.Serialize(new { save, page, action })));
+    public static JsonElement Store(int save, string page = "main") => Ok(Call("pokemon.store", JsonSerializer.Serialize(new { save, page })));
+
+    /// <summary>All fields of the page in an editor state, including those in tables.</summary>
+    public static Dictionary<string, JsonElement> Fields(JsonElement state) => state.GetProperty("page").GetProperty("sections").EnumerateArray()
+        .SelectMany(section => section.GetProperty("fields").EnumerateArray().Concat(section.TryGetProperty("table", out var table)
+            ? table.GetProperty("rows").EnumerateArray().SelectMany(row => row.GetProperty("cells").EnumerateArray()).Where(cell => cell.ValueKind != JsonValueKind.Null)
+            : []))
+        .ToDictionary(field => field.GetProperty("id").GetString()!);
+
+    public static JsonElement? Action(JsonElement state, string id)
     {
-        var reply = Ok(Call("save.export", JsonSerializer.Serialize(new { save, name })));
+        foreach (var section in state.GetProperty("page").GetProperty("sections").EnumerateArray())
+        {
+            foreach (var action in section.GetProperty("actions").EnumerateArray())
+            {
+                if (action.GetProperty("id").GetString() == id)
+                    return action;
+            }
+        }
+        return null;
+    }
+
+    public static string? Value(JsonElement state, string field) => Fields(state)[field].TryGetProperty("value", out var value) ? value.ToString() : null;
+
+    public static string[] Pages(JsonElement state) => [.. state.GetProperty("pages").EnumerateArray().Select(page => page.GetProperty("id").GetString()!)];
+
+    public static (byte[] Data, int Version) Export(int save, string name = "main", bool includeEditor = false)
+    {
+        var reply = Ok(Call("save.export", JsonSerializer.Serialize(new { save, name, includeEditor })));
         var buffer = new byte[reply.GetProperty("length").GetInt32()];
         Xunit.Assert.Equal(buffer.Length, Blobs.Take(reply.GetProperty("blob").GetInt32(), buffer));
         return (buffer, reply.GetProperty("version").GetInt32());

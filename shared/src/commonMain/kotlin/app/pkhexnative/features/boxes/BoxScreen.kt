@@ -1,5 +1,6 @@
 package app.pkhexnative.features.boxes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,8 +38,9 @@ fun BoxScreen(
     boxCount: Int,
     enabled: Boolean,
     onShowBox: (Int) -> Unit,
-    onSelect: (PokemonInfo) -> Unit,
+    onOpen: (box: Int, slot: Int) -> Unit,
     modifier: Modifier = Modifier,
+    selected: Int? = null,
 ) {
     if (box == null) {
         Box(modifier, Alignment.Center) { Text("This save has no boxes.") }
@@ -53,12 +56,12 @@ fun BoxScreen(
                 Icon(Icons.Next, "Next box")
             }
         }
-        BoxGrid(box, onSelect)
+        BoxGrid(box, selected) { onOpen(box.index, it) }
     }
 }
 
 @Composable
-private fun BoxGrid(box: BoxInfo, onSelect: (PokemonInfo) -> Unit) {
+private fun BoxGrid(box: BoxInfo, selected: Int?, onOpen: (slot: Int) -> Unit) {
     val bySlot = remember(box) { box.pokemon.associateBy(PokemonInfo::slot) }
     LazyVerticalGrid(
         GridCells.Adaptive(104.dp),
@@ -68,21 +71,28 @@ private fun BoxGrid(box: BoxInfo, onSelect: (PokemonInfo) -> Unit) {
     ) {
         items(box.slotCount) { slot ->
             val pokemon = bySlot[slot]
+            val border = if (slot == selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null
+            val modifier = Modifier.height(SLOT_HEIGHT).fillMaxWidth().semantics { this.selected = slot == selected }
             if (pokemon == null) {
-                OutlinedCard(Modifier.height(SLOT_HEIGHT).fillMaxWidth().semantics { contentDescription = "Empty slot ${slot + 1}" }) {}
+                OutlinedCard(
+                    { onOpen(slot) },
+                    modifier.semantics { contentDescription = "Empty slot ${slot + 1}" },
+                    border = border ?: CardDefaults.outlinedCardBorder(),
+                ) {}
             } else {
-                PokemonCard(pokemon) { onSelect(pokemon) }
+                PokemonCard(pokemon, border, modifier) { onOpen(slot) }
             }
         }
     }
 }
 
 @Composable
-private fun PokemonCard(pokemon: PokemonInfo, onClick: () -> Unit) {
+private fun PokemonCard(pokemon: PokemonInfo, border: BorderStroke?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Card(
         onClick,
-        Modifier.height(SLOT_HEIGHT).fillMaxWidth().semantics { contentDescription = pokemon.spoken },
+        modifier.semantics { contentDescription = pokemon.spoken },
+        border = border,
         colors = if (pokemon.legal) {
             CardDefaults.cardColors(colors.secondaryContainer, colors.onSecondaryContainer)
         } else {
@@ -110,7 +120,7 @@ private fun PokemonCard(pokemon: PokemonInfo, onClick: () -> Unit) {
     }
 }
 
-internal val PokemonInfo.name get() = if (egg) "Egg" else nickname
+private val PokemonInfo.name get() = if (egg) "Egg" else nickname
 
 /** What a screen reader says, for example "Sparky, Pikachu, level 50, shiny, illegal". */
 private val PokemonInfo.spoken

@@ -1,6 +1,7 @@
 package app.pkhexnative
 
 import app.pkhexnative.core.PkhexCore
+import app.pkhexnative.features.pokemon.EditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import kotlinx.coroutines.CoroutineScope
@@ -39,12 +40,150 @@ class SaveSafetyTest {
         while (true) coroutineContext.job.children.toList().ifEmpty { return }.joinAll()
     }
 
+    private suspend fun CoroutineScope.delete(state: AppState, index: Int) {
+        state.editor.open(0, state.box!!.pokemon[index].slot)
+        settle()
+        state.editor.delete()
+        settle()
+    }
+
+    private fun EditorState.field(id: String) = pokemon!!.page.sections.flatMap { it.fields }.single { it.id == id }
+
     private suspend fun CoroutineScope.openAndDelete(state: AppState) {
         state.open(PlatformFile(original))
         settle()
-        state.delete(state.box!!.pokemon[1])
-        settle()
+        delete(state, 1)
         assertTrue(state.save!!.dirty)
+    }
+
+    private suspend fun CoroutineScope.edit(state: AppState, slot: Int, nickname: String) {
+        state.editor.open(0, slot)
+        settle()
+        state.editor.type(state.editor.field("nickname"), nickname)
+    }
+
+    @Test
+    fun unfinishedEditsAreNotLostWithoutAsking() = runBlocking<Unit> {
+        val state = state()
+        state.open(PlatformFile(original))
+        settle()
+        edit(state, 1, "Bolt")
+        assertFalse(state.save!!.dirty)
+
+        state.editor.open(0, 0)
+        settle()
+        assertEquals("Discard the changes to Sparky?", state.prompt!!.title)
+        state.declinePrompt()
+        settle()
+        assertEquals("Bolt", state.editor.text(state.editor.field("nickname")))
+
+        state.open(PlatformFile(original))
+        settle()
+        assertEquals("Discard your changes?", state.prompt!!.title)
+        state.declinePrompt()
+
+        state.editor.close()
+        settle()
+        state.acceptPrompt()
+        settle()
+        assertNull(state.editor.pokemon)
+        assertEquals("Sparky", state.box!!.pokemon[1].nickname)
+    }
+
+    @Test
+    fun exportingOffersToIncludeTheEditedPokemon() = runBlocking<Unit> {
+        val target = folder.resolve("copy")
+        val state = state()
+        state.open(PlatformFile(original))
+        settle()
+        edit(state, 1, "Bolt")
+        state.export { state.exportTo(PlatformFile(target)) }
+        settle()
+        assertEquals("Include the changes to Sparky?", state.prompt!!.title)
+        assertFalse(target.exists())
+        state.acceptPrompt()
+        settle()
+
+        val again = state()
+        again.open(PlatformFile(target))
+        settle()
+        assertEquals("Bolt", again.box!!.pokemon[1].nickname)
+    }
+
+    @Test
+    fun aRefusedTextStaysInTheFieldAndIsNotStored() = runBlocking<Unit> {
+        val state = state()
+        state.open(PlatformFile(original))
+        settle()
+        state.editor.open(0, 1)
+        settle()
+        state.editor.showPage("text")
+        settle()
+        val bytes = state.editor.field("nicknameBytes")
+        state.editor.type(bytes, "1".repeat(52)) // PKHeX would take this for encrypted data
+        state.editor.finishTyping()
+        settle()
+        assertNull(state.prompt)
+        assertNotNull(state.editor.problem(bytes))
+        assertEquals("1".repeat(52), state.editor.text(bytes))
+
+        state.editor.store()
+        settle()
+        assertNotNull(state.prompt)
+        assertFalse(state.save!!.dirty)
+        assertEquals("Sparky", state.box!!.pokemon[1].nickname)
+    }
+
+    @Test
+    fun theEditorFollowsUndoAndRedo() = runBlocking<Unit> {
+        val state = state()
+        state.open(PlatformFile(original))
+        settle()
+        edit(state, 1, "Bolt")
+        state.editor.store() // also applies what was typed
+        settle()
+        assertEquals("Bolt", state.box!!.pokemon[1].nickname)
+        assertFalse(state.editor.hasChanges)
+
+        state.undo()
+        settle()
+        assertEquals("Sparky", state.editor.pokemon!!.nickname)
+        state.redo()
+        settle()
+        assertEquals("Bolt", state.editor.pokemon!!.nickname)
+
+        // An unfinished edit stays.
+        state.editor.type(state.editor.field("nickname"), "Zap")
+        state.undo()
+        settle()
+        assertEquals("Zap", state.editor.text(state.editor.field("nickname")))
+        assertEquals("Sparky", state.box!!.pokemon[1].nickname)
+    }
+
+    @Test
+    fun unfinishedEditsSurviveTheAppBeingClosed() = runBlocking<Unit> {
+        val recovery = Recovery(PlatformFile(folder.resolve("recovery")))
+        val platform = Platform(recovery = recovery)
+        val state = state(platform)
+        state.open(PlatformFile(original))
+        settle()
+        edit(state, 1, "Bolt")
+        state.editor.finishTyping()
+        settle()
+        assertNotNull(recovery.find())
+
+        val next = state(platform)
+        next.offerRecovery()
+        settle()
+        next.acceptPrompt()
+        settle()
+        assertEquals("Bolt", next.box!!.pokemon[1].nickname)
+
+        state.editor.close()
+        settle()
+        state.acceptPrompt()
+        settle()
+        assertNull(recovery.find())
     }
 
     @Test
@@ -61,6 +200,7 @@ class SaveSafetyTest {
         assertContentEquals(before, original.readBytes())
 
         state.overwrite()
+        settle()
         state.acceptPrompt()
         settle()
         assertFalse(state.save!!.dirty)
@@ -83,6 +223,7 @@ class SaveSafetyTest {
         openAndDelete(state)
         backups.writeText("in the way") // so the backup folder cannot be created
         state.overwrite()
+        settle()
         state.acceptPrompt()
         settle()
         assertEquals("Something went wrong", state.prompt!!.title)
@@ -98,8 +239,9 @@ class SaveSafetyTest {
         val state = state()
         state.open(PlatformFile(link.toFile()))
         settle()
-        state.delete(state.box!!.pokemon[0])
+        delete(state, 0)
         state.overwrite()
+        settle()
         state.acceptPrompt()
         settle()
         assertTrue(Files.isSymbolicLink(link))
@@ -143,6 +285,7 @@ class SaveSafetyTest {
         val state = state()
         openAndDelete(state)
         state.overwrite()
+        settle()
         state.acceptPrompt()
         settle()
         assertFalse(state.save!!.dirty)

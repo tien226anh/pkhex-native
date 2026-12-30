@@ -77,11 +77,16 @@ fun PkhexCore.selectSlot(save: SaveInfo, slot: Int): SaveInfo = call("save.slot"
     put("slot", slot)
 }
 
-/** Fails if the finished file cannot be read back. The extension of [name] decides on emulator headers and footers. */
-fun PkhexCore.export(save: SaveInfo, name: String): ExportedSave {
+/**
+ * Fails if the finished file cannot be read back. The extension of [name] decides on emulator headers and footers.
+ *
+ * @param includeEditor for the recovery copy: also puts the Pokémon being edited in its slot
+ */
+fun PkhexCore.export(save: SaveInfo, name: String, includeEditor: Boolean = false): ExportedSave {
     val reply: ExportReply = call("save.export") {
         put(save)
         put("name", name)
+        put("includeEditor", includeEditor)
     }
     return ExportedSave(take(Blob(reply.blob, reply.length)), reply.version, reply.backupName)
 }

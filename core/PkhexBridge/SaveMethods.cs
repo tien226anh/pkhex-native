@@ -19,7 +19,8 @@ internal sealed record SaveInfo(
 
 internal sealed record SaveSlotArgs(int Save, int Slot);
 
-internal sealed record ExportArgs(int Save, string Name);
+/// <param name="IncludeEditor">For the recovery copy: also puts the Pokémon being edited in its slot.</param>
+internal sealed record ExportArgs(int Save, string Name, bool IncludeEditor = false);
 
 /// <param name="Version">Pass this to "save.exported" once the file has been written.</param>
 internal sealed record ExportInfo(int Blob, int Length, int Version, string BackupName);
@@ -89,13 +90,16 @@ internal static class SaveMethods
             throw new BridgeException("invalid_slot", "This file does not have that save.");
         save.CurrentSlot = args.Slot;
         session.Box = 0;
+        session.Editor = null; // it belongs to the other save
         return Describe(session);
     }
 
     private static ExportInfo Export(ExportArgs args)
     {
         var session = Sessions.Get(args.Save);
-        var blob = Blobs.Add(SaveWriter.Write(session, args.Name));
+        session.Activate();
+        var edited = args.IncludeEditor && session.Editor is { Dirty: true } editor ? editor.StoreInCopy() : null;
+        var blob = Blobs.Add(SaveWriter.Write(session, args.Name, edited));
         return new ExportInfo(blob.Blob, blob.Length, session.History.Version, PathUtil.CleanFileName(session.Save.Metadata.BAKName));
     }
 

@@ -15,9 +15,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -31,43 +28,25 @@ enum class Destination(val label: String, val icon: ImageVector) {
     Save("Save", Icons.Save),
 }
 
-/** Where the user is: one main area, with at most one detail open in it. */
-class Navigator<T : Any> {
-    var destination by mutableStateOf(Destination.Boxes)
-        private set
-    var detail by mutableStateOf<T?>(null)
-        private set
-
-    fun go(to: Destination) {
-        destination = to
-        detail = null
-    }
-
-    fun open(item: T) {
-        detail = item
-    }
-
-    fun back() {
-        detail = null
-    }
-}
-
 /**
  * Wide windows show the areas in a side rail and the detail beside the content.
  * Narrow windows show the areas in a bottom bar and the detail as its own screen.
+ *
+ * @param detail drawn if there is something to show in more detail
  */
 @Composable
-fun <T : Any> AdaptiveScaffold(
-    navigator: Navigator<T>,
+fun AdaptiveScaffold(
+    destination: Destination,
+    onGo: (Destination) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    detail: @Composable (T, wide: Boolean, Modifier) -> Unit,
-    content: @Composable (Destination, Modifier) -> Unit,
+    detail: (@Composable (wide: Boolean, Modifier) -> Unit)?,
+    content: @Composable (wide: Boolean, Modifier) -> Unit,
 ) = BoxWithConstraints(modifier) {
-    val open = navigator.detail
     NavigationBackHandler(
         rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = open != null,
-        onBackCompleted = navigator::back,
+        isBackEnabled = detail != null,
+        onBackCompleted = onBack,
     )
 
     if (maxWidth >= WIDE) {
@@ -75,29 +54,29 @@ fun <T : Any> AdaptiveScaffold(
             NavigationRail {
                 Destination.entries.forEach {
                     NavigationRailItem(
-                        selected = it == navigator.destination,
-                        onClick = { navigator.go(it) },
+                        selected = it == destination,
+                        onClick = { onGo(it) },
                         icon = { Icon(it.icon, contentDescription = null) },
                         label = { Text(it.label) },
                     )
                 }
             }
-            content(navigator.destination, Modifier.weight(1f).fillMaxHeight())
-            if (open != null) {
+            content(true, Modifier.weight(1f).fillMaxHeight())
+            if (detail != null) {
                 VerticalDivider()
-                detail(open, true, Modifier.width(340.dp).fillMaxHeight())
+                detail(true, Modifier.width(this@BoxWithConstraints.maxWidth * 0.42f).fillMaxHeight())
             }
         }
-    } else if (open != null) {
-        detail(open, false, Modifier.fillMaxSize())
+    } else if (detail != null) {
+        detail(false, Modifier.fillMaxSize())
     } else {
         Column(Modifier.fillMaxSize()) {
-            content(navigator.destination, Modifier.weight(1f).fillMaxWidth())
+            content(false, Modifier.weight(1f).fillMaxWidth())
             NavigationBar {
                 Destination.entries.forEach {
                     NavigationBarItem(
-                        selected = it == navigator.destination,
-                        onClick = { navigator.go(it) },
+                        selected = it == destination,
+                        onClick = { onGo(it) },
                         icon = { Icon(it.icon, contentDescription = null) },
                         label = { Text(it.label) },
                     )

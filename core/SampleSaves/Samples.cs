@@ -5,14 +5,19 @@ namespace SampleSaves;
 /// <summary>Builds saves from scratch, so tests and demos never need a real one.</summary>
 public static class Samples
 {
-    /// <summary>Slot 0: a legal encounter. Slot 1: a shiny, nicknamed, illegal Pikachu.</summary>
     public static byte[] Create(GameVersion version)
     {
         var sav = BlankSaveFile.Get(version, "Ash");
+        Fill(sav);
+        return sav.Write().ToArray();
+    }
+
+    /// <summary>Slot 0: a legal encounter. Slot 1: a shiny, nicknamed, illegal Pikachu.</summary>
+    public static void Fill(SaveFile sav)
+    {
         ParseSettings.InitFromSaveFileData(sav); // legality depends on this global state
         sav.SetBoxSlotAtIndex(LegalPokemon(sav), 0, 0);
         sav.SetBoxSlotAtIndex(IllegalPikachu(sav), 0, 1);
-        return sav.Write().ToArray();
     }
 
     private static PKM LegalPokemon(SaveFile sav)
@@ -23,9 +28,11 @@ public static class Samples
             template.Species = species;
             foreach (var encounter in EncounterMovesetGenerator.GenerateEncounters(template, sav, ReadOnlyMemory<ushort>.Empty, sav.Version))
             {
-                if (encounter.IsEgg)
-                    continue;
+                if (encounter.IsEgg || encounter is MysteryGift)
+                    continue; // gifts are hard to recognise once something about them changes
                 var pk = encounter.ConvertToPKM(sav);
+                if (pk is PB7 partner)
+                    partner.ResetSpiritMood(); // the only value in a box
                 if (pk.GetType() == template.GetType() && new LegalityAnalysis(pk, StorageSlotType.Box).Valid)
                     return pk;
             }

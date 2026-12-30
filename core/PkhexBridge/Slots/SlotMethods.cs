@@ -47,19 +47,45 @@ internal static class SlotMethods
     private static SaveInfo Delete(SlotArgs args)
     {
         var session = Sessions.Get(args.Save);
-        CheckBox(session.Save, args.Box);
-        if ((uint)args.Slot >= (uint)session.Save.BoxSlotCount)
-            throw new BridgeException("invalid_slot", $"Slot {args.Slot + 1} does not exist in this box.");
-
-        session.History.Edit(args.Box, save =>
-        {
-            var slot = new SlotInfoBox(args.Box, args.Slot, save);
-            if (!slot.CanWriteTo(save))
-                throw new BridgeException("slot_locked", "The game has locked this slot, for example because the Pokémon is in a battle team.");
-            slot.WriteTo(save, save.BlankPKM, EntityImportSettings.Verbatim);
-        });
+        CheckSlot(session.Save, args.Box, args.Slot);
+        session.History.Edit(args.Box, save => Write(save, args.Box, args.Slot, save.BlankPKM, EntityImportSettings.Verbatim));
         session.Box = args.Box;
         return SaveMethods.Describe(session);
+    }
+
+    public static void CheckSlot(SaveFile save, int box, int slot)
+    {
+        CheckBox(save, box);
+        if ((uint)slot >= (uint)save.BoxSlotCount)
+            throw new BridgeException("invalid_slot", $"Slot {slot + 1} does not exist in this box.");
+    }
+
+    /// <summary>Puts a Pokémon in a slot. An empty one clears the slot. The Pokémon itself may change.</summary>
+    public static void Write(SaveFile save, int box, int slot, PKM pk, EntityImportSettings settings)
+    {
+        var info = new SlotInfoBox(box, slot, save);
+        if (!info.CanWriteTo(save))
+            throw new BridgeException("slot_locked", "The game has locked this slot, for example because the Pokémon is in a battle team.");
+        if (save is SAV1StadiumJ stadium)
+            Write(stadium, box, slot, (PK1)pk);
+        else
+            info.WriteTo(save, pk, settings);
+    }
+
+    /// <summary>
+    /// PKHeX 26.12.2 writes these slots in the layout of a single Pokémon file, which its own reader does not expect
+    /// and which is longer than the slot, so it damages the next one too.
+    /// </summary>
+    private static void Write(SAV1StadiumJ save, int box, int slot, PK1 pk)
+    {
+        const int size = 0x21; // without the names
+        if (pk.Species != 0)
+            pk.Stat_LevelBox = pk.CurrentLevel;
+        var data = save.Data.Slice(save.GetBoxSlotOffset(box, slot), save.SIZE_STORED);
+        data.Clear();
+        pk.Data[..size].CopyTo(data);
+        pk.NicknameTrash.CopyTo(data[size..]);
+        pk.OriginalTrainerTrash.CopyTo(data[(size + pk.NicknameTrash.Length)..]);
     }
 
     private static void CheckBox(SaveFile save, int box)

@@ -83,6 +83,7 @@ public static class Blanks
                 0 => SCTypeCode.Bool1,
                 1 => SCTypeCode.Byte,
                 2 => SCTypeCode.UInt16,
+                4 when block.Key == SaveBlockAccessor9SV.KGameLanguage => SCTypeCode.Int32,
                 4 => SCTypeCode.UInt32,
                 8 when block.Key == SaveBlockAccessor9ZA.KPlayedSeconds => SCTypeCode.Double,
                 8 => SCTypeCode.UInt64,

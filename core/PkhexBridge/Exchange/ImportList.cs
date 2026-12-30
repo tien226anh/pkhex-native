@@ -213,19 +213,13 @@ internal sealed class ImportList(Session session)
             _files++;
             Add(name, pk);
         }
-        else if (message.IndexOf('#') is >= 0 and var start && TryDecode(message[(start + 1)..]) is { } data)
+        else if (QrCodes.GetFile(message) is { } data)
         {
             AddFile(name, data);
         }
         else
         {
             AddProblem(name, "This QR code does not hold a Pokémon.");
-        }
-
-        static byte[]? TryDecode(string text)
-        {
-            var data = new byte[text.Length];
-            return Convert.TryFromBase64String(text, data, out var length) ? data[..length] : null;
         }
     }
 

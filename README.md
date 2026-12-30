@@ -1,9 +1,9 @@
 # PKHeX Native
 
 Browse and edit Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
-the save parsing and legality checking; the interface is Compose Multiplatform. So far it can move and
-edit the Pokémon in your boxes and party, with suggestions for what PKHeX finds illegal, and import and export them, but
-not edit the rest of a save.
+the save parsing and legality checking; the interface is Compose Multiplatform. It can move and edit the Pokémon in your
+boxes and party, with suggestions for what PKHeX finds illegal, and import and export them. It can also edit items, event
+flags, Mystery Gifts and more, but not yet everything that PKHeX can.
 
 Changes only reach a file when you export. On desktop, a file that is replaced is copied first, to the `backups`
 folder in the app's data folder. On phones, unsaved changes are kept if the system closes the app.
@@ -14,6 +14,9 @@ click shows all actions. On a touch screen, press and hold.
 Pokémon come in and go out as files, Showdown sets, QR codes and whole boxes, from the menu of a slot or box. Pokémon
 from older games are converted where the games allow it. You can also drop files on the desktop window, or open them from
 another app on a phone. QR codes are read on the device. The app only goes online for a link to a team, after asking.
+
+The other parts of a save are under **Save**, which also lists what the app lacks for that game. An editor's changes reach
+the save together when you choose Apply, as one step to undo.
 
 ## Get started
 
@@ -51,17 +54,20 @@ For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and
     core/PkhexBridge    C# wrapper around PKHeX.Core, compiled to a native library with NativeAOT
       Slots             Boxes, party and other places: showing, moving, sorting
       Pokemon           The Pokémon editor. It describes pages of fields, and the app draws them
+      Forms             The editors for other parts of a save, in the same form. `SaveEditors.cs` lists them
       Exchange          Importing and exporting files, Showdown sets, QR codes and box data
     core/include        The C interface it exposes
     shared              Kotlin: the interface to the library, app state and the whole UI
     desktopApp          Desktop window
     androidApp          Android activity
     iosApp              Swift host for the shared UI
+    planning            Specification, plan, tasks and progress
 
 Desktop and Android call the library through JNA, iOS through Kotlin/Native. All of them use one C function,
 `pkx_call`, which takes a method name and JSON. To add a feature, add a method to a `*Methods.cs` file in
 `core/PkhexBridge` and its types to `BridgeJson`, then a matching extension function in `shared/.../core`. The C
-interface stays as it is. A new field for Pokémon only needs a line in one of the `PokemonEditor.*.cs` files.
+interface stays as it is. A new field for Pokémon only needs a line in one of the `PokemonEditor.*.cs` files. A new save editor is a class
+like those in `Forms/Shared` and its line in `SaveEditors.cs`; the app draws it without changes in Kotlin.
 
 PKHeX.Core finds some properties by name, so it is excluded from trimming. `core.check` tests that on every platform.
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.features.boxes.BoxScreen
 import app.pkhexnative.features.exchange.ExchangeDialogs
+import app.pkhexnative.features.forms.SaveEditorScreen
 import app.pkhexnative.features.pokemon.PokemonEditor
 import app.pkhexnative.features.save.FoundSaves
 import app.pkhexnative.features.save.SaveActions
@@ -53,6 +54,9 @@ fun App(state: AppState = rememberAppState()) {
     val pokemonFiles = rememberFilePickerLauncher(FileKitType.File(), FileKitMode.Multiple()) { it?.let(state.exchange::importFiles) }
     val picture = rememberFilePickerLauncher(FileKitType.Image) { it?.let { file -> state.exchange.importFiles(listOf(file)) } }
     val pokemonFile = rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { it?.let(state.exchange::writeTo) }
+    var onFile by remember { mutableStateOf<(PlatformFile) -> Unit>({}) }
+    val anyFile = rememberFilePickerLauncher { it?.let(onFile) }
+    val anyPicture = rememberFilePickerLauncher(FileKitType.Image) { it?.let(onFile) }
     var onFolder by remember { mutableStateOf<(PlatformFile) -> Unit>({}) }
     val target = rememberDirectoryPickerLauncher { it?.let(onFolder) }
     // Save files have many extensions, or none, so the picker does not filter.
@@ -73,6 +77,14 @@ fun App(state: AppState = rememberAppState()) {
             importPicture = { picture.launch() },
             // The name already has its extension.
             saveFile = { name -> pokemonFile.launch(suggestedName = name, defaultExtension = null) },
+            chooseFile = {
+                onFile = it
+                anyFile.launch()
+            },
+            choosePicture = {
+                onFile = it
+                anyPicture.launch()
+            },
             chooseFolder = {
                 onFolder = it
                 target.launch()
@@ -92,6 +104,8 @@ class SystemDialogs(
     val importFiles: () -> Unit = {},
     val importPicture: () -> Unit = {},
     val saveFile: (suggestedName: String) -> Unit = {},
+    val chooseFile: (onChosen: (PlatformFile) -> Unit) -> Unit = {},
+    val choosePicture: (onChosen: (PlatformFile) -> Unit) -> Unit = {},
     val chooseFolder: (onChosen: (PlatformFile) -> Unit) -> Unit = {},
 )
 
@@ -122,6 +136,10 @@ private fun OpenSave(state: AppState, dialogs: SystemDialogs, onFind: (() -> Uni
     // An imported Pokémon can be opened from anywhere.
     LaunchedEffect(state.editor.pokemon == null) { if (state.editor.pokemon != null) destination = Destination.Boxes }
 
+    state.forms.current?.let {
+        SaveEditorScreen(it, state.forms, dialogs, enabled = !state.loading, Modifier.fillMaxSize())
+        return
+    }
     AdaptiveScaffold(
         destination,
         onGo = { destination = it },
@@ -136,8 +154,8 @@ private fun OpenSave(state: AppState, dialogs: SystemDialogs, onFind: (() -> Uni
                     BoxScreen(state.boxes, save.boxCount, enabled = !state.loading, pokemon?.at.takeIf { wide }, Modifier.weight(1f))
                 Destination.Save -> {
                     val overwrite = { state.overwrite() }.takeIf { state.canOverwrite }
-                    val actions = SaveActions({ state.export(dialogs.exportSave) }, overwrite, dialogs.open, onFind, state::selectSlot)
-                    SaveScreen(save, enabled = !state.loading, actions, Modifier.weight(1f))
+                    val actions = SaveActions({ state.export(dialogs.exportSave) }, overwrite, dialogs.open, onFind, state::selectSlot, state.forms::open)
+                    SaveScreen(save, state.forms.available, enabled = !state.loading, actions, Modifier.weight(1f))
                 }
             }
         }

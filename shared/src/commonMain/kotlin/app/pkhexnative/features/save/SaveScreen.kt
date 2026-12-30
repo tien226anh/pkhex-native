@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,8 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.pkhexnative.core.SaveEditorList
 import app.pkhexnative.core.SaveInfo
 import app.pkhexnative.ui.Icons
 
@@ -50,11 +54,12 @@ class SaveActions(
     val onOpen: () -> Unit,
     val onFind: (() -> Unit)?,
     val onSelectSlot: (Int) -> Unit,
+    val onEdit: (editor: String) -> Unit,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SaveScreen(save: SaveInfo, enabled: Boolean, actions: SaveActions, modifier: Modifier = Modifier) {
+fun SaveScreen(save: SaveInfo, editors: SaveEditorList, enabled: Boolean, actions: SaveActions, modifier: Modifier = Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(actions.onExport, enabled = enabled) { Text("Export") }
@@ -62,6 +67,7 @@ fun SaveScreen(save: SaveInfo, enabled: Boolean, actions: SaveActions, modifier:
             OutlinedButton(actions.onOpen, enabled = enabled) { Text("Open save") }
             actions.onFind?.let { OutlinedButton(it, enabled = enabled) { Text("Find saves in a folder") } }
         }
+        Editors(editors, enabled, actions.onEdit)
         Detail("File", save.name)
         Detail("Trainer", save.trainerName)
         Detail("Trainer ID", save.trainerId.toString())
@@ -91,6 +97,26 @@ fun SaveScreen(save: SaveInfo, enabled: Boolean, actions: SaveActions, modifier:
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Editors(editors: SaveEditorList, enabled: Boolean, onEdit: (String) -> Unit) {
+    if (editors.editors.isEmpty()) return
+    Text("Edit", Modifier.padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        editors.editors.forEach { editor ->
+            FilledTonalButton({ onEdit(editor.id) }, enabled = enabled) { Text(editor.title) }
+        }
+    }
+    if (editors.later.isNotEmpty()) {
+        Text(
+            "Not in this app yet: ${editors.later.joinToString()}",
+            Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

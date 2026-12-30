@@ -264,11 +264,12 @@ internal sealed partial class PokemonEditor
     }
 
     /// <summary>For the recovery copy: a save with the unfinished edit already in its slot, or null if it cannot be stored yet.</summary>
-    public SaveFile? StoreInCopy()
+    /// <param name="save">The save to put it in, by default the open one.</param>
+    public SaveFile? StoreInCopy(SaveFile? save = null)
     {
         try
         {
-            var copy = History.Copy(Save);
+            var copy = History.Copy(save ?? Save);
             WriteTo(copy, Finish());
             return copy;
         }

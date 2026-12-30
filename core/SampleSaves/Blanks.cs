@@ -28,6 +28,7 @@ public static class Blanks
         SaveFileType.RSBox => RSBox(),
         SaveFileType.BattleRevolution => BattleRevolution(),
         SaveFileType.LGPE => LetsGo(),
+        SaveFileType.BW or SaveFileType.B2W2 => Gen5(type),
         SaveFileType.SWSH => Blocks(new SAV8SWSH().AllBlocks),
         SaveFileType.LA => Blocks(new SAV8LA { LastSaved = { Timestamp = Saved } }.AllBlocks),
         SaveFileType.SV => Blocks(new SAV9SV { LastSaved = { Timestamp = Saved } }.AllBlocks),
@@ -109,6 +110,22 @@ public static class Blanks
             BinaryPrimitives.WriteInt32BigEndian(header[8..], block < 23 ? 2 : 1);
         }
         return data;
+    }
+
+    /// <summary>Zeros would be decrypted to random Mystery Gifts.</summary>
+    private static byte[] Gen5(SaveFileType type)
+    {
+        var save = (SAV5)BlankSaveFile.Get(type, type == SaveFileType.BW ? GameVersion.B : GameVersion.B2, "Ash");
+        ClearGifts(save);
+        return save.Write().ToArray();
+    }
+
+    internal static void ClearGifts(SAV5 save)
+    {
+        for (var i = 0; i < save.Mystery.GiftCountMax; i++)
+            save.Mystery.SetMysteryGift(i, new PGF());
+        save.Mystery.ClearReceivedFlags();
+        save.Mystery.EndAccess();
     }
 
     /// <summary>The party is a list of box slots, where 1001 means none.</summary>

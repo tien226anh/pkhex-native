@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +28,8 @@ import app.pkhexnative.core.PageInfo
 import app.pkhexnative.core.PokemonState
 import app.pkhexnative.features.exchange.Exchange
 import app.pkhexnative.ui.Icons
+import app.pkhexnative.ui.PageTabs
+import app.pkhexnative.ui.PageTitle
 import app.pkhexnative.ui.form
 
 /** [wide] is true when this sits beside the box, so it is closed rather than left. */
@@ -38,7 +37,7 @@ import app.pkhexnative.ui.form
 fun PokemonEditor(pokemon: PokemonState, state: EditorState, wide: Boolean, modifier: Modifier = Modifier) = Column(modifier) {
     Header(pokemon, state, wide)
     val current = pokemon.pages.first { it.id == pokemon.page.id }
-    Tabs(pokemon, current, state::showPage)
+    PageTabs(pokemon.pages.filter { it.parent == null }, current.parent ?: current.id, state::showPage)
     // Every page starts at its top.
     key(current.id) {
         LazyColumn(
@@ -46,7 +45,9 @@ fun PokemonEditor(pokemon: PokemonState, state: EditorState, wide: Boolean, modi
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (current.parent != null) childTitle(pokemon, current, state::showPage)
+            pokemon.pages.firstOrNull { it.id == current.parent }?.let { parent ->
+                item("title") { PageTitle(current.title, parent.title) { state.showPage(parent.id) } }
+            }
             form(pokemon.page, state)
             val children = pokemon.pages.filter { it.parent == current.id }
             if (children.isNotEmpty()) item("pages") { ChildPages(children, state::showPage) }
@@ -96,25 +97,6 @@ private fun Header(pokemon: PokemonState, state: EditorState, wide: Boolean) = R
     }
     if (wide) TextButton(state::close) { Text("Close") }
     Button(state::store, enabled = pokemon.isNew || state.hasChanges) { Text("Save to ${state.home}") }
-}
-
-@Composable
-private fun Tabs(pokemon: PokemonState, current: PageInfo, onShow: (String) -> Unit) {
-    val tabs = pokemon.pages.filter { it.parent == null }
-    val selected = tabs.indexOfFirst { it.id == (current.parent ?: current.id) }
-    PrimaryScrollableTabRow(selected, edgePadding = 8.dp) {
-        tabs.forEachIndexed { index, page ->
-            Tab(index == selected, { onShow(page.id) }, text = { Text(page.title) })
-        }
-    }
-}
-
-private fun LazyListScope.childTitle(pokemon: PokemonState, page: PageInfo, onShow: (String) -> Unit) = item("title") {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val parent = pokemon.pages.first { it.id == page.parent }
-        IconButton({ onShow(parent.id) }) { Icon(Icons.Previous, "Back to ${parent.title}") }
-        Text(page.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-    }
 }
 
 @Composable

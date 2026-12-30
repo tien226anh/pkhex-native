@@ -42,13 +42,21 @@ internal sealed class History(SaveFile save, int size, bool unsaved = false)
         var copy = Copy(Save);
         if (!edit(copy))
             return false;
+        Add(copy, box);
+        return true;
+    }
+
+    /// <summary>Makes a copy that was edited elsewhere the current state.</summary>
+    public void Replace(SaveFile edited) => Add(edited, null);
+
+    private void Add(SaveFile edited, int? box)
+    {
         _undo.Add(new State(Save, Version, box));
         if (_undo.Count > _limit)
             _undo.RemoveAt(0);
         _redo.Clear();
-        Save = Settle(copy);
+        Save = Settle(edited);
         Version = ++_lastVersion;
-        return true;
     }
 
     /// <summary>

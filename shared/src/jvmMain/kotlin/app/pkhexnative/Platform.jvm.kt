@@ -21,6 +21,8 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipInputStream
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.LineEvent
 
 actual fun platform(): Platform {
     FileKit.init("PKHeX Native")
@@ -41,10 +43,18 @@ internal fun desktopPlatform(backups: Path) = Platform(
     },
     unpacker = { archive, folder -> withContext(Dispatchers.IO) { unpack(archive, folder.file.toPath()) } },
     downloader = ::download,
+    player = ::play,
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun textClip(text: String) = ClipEntry(StringSelection(text))
+
+private fun play(sound: ByteArray) {
+    val clip = AudioSystem.getClip()
+    clip.addLineListener { if (it.type == LineEvent.Type.STOP) clip.close() }
+    AudioSystem.getAudioInputStream(sound.inputStream()).use(clip::open)
+    clip.start()
+}
 
 /** Opens files that were dropped on the window or that the system handed over. */
 fun receiveFiles(files: List<File>) {

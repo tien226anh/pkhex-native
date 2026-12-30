@@ -13,9 +13,14 @@ internal static class QrCodes
     private const string Bytes = "ISO-8859-1";
 
     /// <summary>The picture as a PNG file, with the settings of PKHeX.</summary>
-    public static byte[] Create(PKM pk)
+    public static byte[] Create(PKM pk) => Create(QRMessageUtil.GetMessage(pk));
+
+    /// <inheritdoc cref="Create(PKM)"/>
+    public static byte[] Create(DataMysteryGift gift) => Create(QRMessageUtil.GetMessage(gift));
+
+    private static byte[] Create(string message)
     {
-        using var code = QRCodeGenerator.GenerateQrCode(QRMessageUtil.GetMessage(pk), QRCodeGenerator.ECCLevel.Q);
+        using var code = QRCodeGenerator.GenerateQrCode(message, QRCodeGenerator.ECCLevel.Q);
         return new PngByteQRCode(code).GetGraphic(pixelsPerModule: 8);
     }
 
@@ -28,6 +33,14 @@ internal static class QrCodes
         var clean = new Dictionary<DecodeHintType, object> { [DecodeHintType.PURE_BARCODE] = true, [DecodeHintType.CHARACTER_SET] = Bytes };
         return (Decode(new HybridBinarizer(source), hints) ?? Decode(new GlobalHistogramBinarizer(source), hints)
             ?? Decode(new HybridBinarizer(source), clean) ?? Decode(new HybridBinarizer(source.invert()), hints))?.Text;
+    }
+
+    /// <summary>The file in a code of PKHeX, which comes after the address of a website. Null if there is none.</summary>
+    public static byte[]? GetFile(string message)
+    {
+        var start = message.IndexOf('#') + 1;
+        var data = new byte[message.Length];
+        return start > 0 && Convert.TryFromBase64String(message[start..], data, out var length) ? data[..length] : null;
     }
 
     private static Result? Decode(Binarizer binarizer, IDictionary<DecodeHintType, object> hints) => new QRCodeReader().decode(new BinaryBitmap(binarizer), hints);

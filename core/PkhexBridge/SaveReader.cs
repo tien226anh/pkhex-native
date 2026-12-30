@@ -35,6 +35,11 @@ internal static class SaveReader
         }
     }
 
+    /// <summary>Opens another save, to compare it with one that is open. <paramref name="data"/> may be changed.</summary>
+    public static SaveFile Open(byte[] data, string name, OpenedSave open) =>
+        // What the user had to say about the open save probably also holds for the other one. The same goes for the version.
+        Read(data, name, open.Choice ?? open.Save.Version.ToString()).Opened?.Save ?? throw Unrecognized("It is not clear which game this save is from.");
+
     private static (OpenedSave?, OpenQuestion?) Detect(byte[] data, string name, string? choice)
     {
         byte[]? zip = null;

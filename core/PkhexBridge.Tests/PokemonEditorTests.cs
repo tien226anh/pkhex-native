@@ -52,7 +52,7 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
         [.. Ok(Call("list.get", JsonSerializer.Serialize(new { save, list }))).GetProperty("options").EnumerateArray().Select(option => option.GetProperty("value").GetInt32())];
 
     /// <summary>A value that differs from the current one and that the field accepts.</summary>
-    private static object? Different(int save, JsonElement field)
+    internal static object? Different(int save, JsonElement field)
     {
         var value = field.TryGetProperty("value", out var v) ? v : default;
         switch (field.GetProperty("kind").GetString())
@@ -64,6 +64,7 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
             case "hex": return (value.GetString()![0] == '1' ? '2' : '1') + value.GetString()![1..];
             case "bool": return !value.GetBoolean();
             case "date": return "2023-04-05";
+            case "time": return "18:05:09";
             default:
                 var options = field.TryGetProperty("list", out var list)
                     ? Ok(Call("list.get", JsonSerializer.Serialize(new { save, list = list.GetString() }))).GetProperty("options")

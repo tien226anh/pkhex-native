@@ -20,6 +20,7 @@ public static class Dispatcher
         PokemonMethods.Register(methods);
         ImportMethods.Register(methods);
         ExportMethods.Register(methods);
+        FormMethods.Register(methods);
         return methods;
     }
 

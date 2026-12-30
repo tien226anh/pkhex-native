@@ -5,7 +5,18 @@ using PKHeX.Core;
 namespace PkhexBridge;
 
 /// <summary>One page of fields. The app draws it without knowing what the fields mean.</summary>
-internal sealed record FormPage(string Id, IReadOnlyList<FormSection> Sections);
+/// <param name="Title">For pages that are reached from another one, named in <paramref name="Parent"/>.</param>
+/// <param name="Found">For pages with a search: how many entries match, which can be more than the page shows.</param>
+/// <param name="Lists">Options that several fields of the page share, by the name in <see cref="FormField.List"/>.</param>
+internal sealed record FormPage(
+    string Id, IReadOnlyList<FormSection> Sections, string? Title = null, string? Parent = null, int? Found = null,
+    IReadOnlyDictionary<string, IReadOnlyList<FormOption>>? Lists = null);
+
+/// <summary>Which part of a long page to show.</summary>
+internal sealed record FormView(string Search = "", int Limit = FormView.DefaultLimit)
+{
+    public const int DefaultLimit = 100;
+}
 
 /// <param name="Text">Read-only lines.</param>
 internal sealed record FormSection(
@@ -14,31 +25,67 @@ internal sealed record FormSection(
 internal sealed record FormTable(IReadOnlyList<string> Columns, List<FormRow> Rows);
 
 /// <param name="Cells">One per column. Null leaves a gap.</param>
-internal sealed record FormRow(string Label, IReadOnlyList<FormField?> Cells);
+/// <param name="Picture">Folder and name of a picture, for example "item/4".</param>
+internal sealed record FormRow(string Label, IReadOnlyList<FormField?> Cells, string? Picture = null);
 
-/// <param name="Kind">info, int, text, hex, bool, choice or date.</param>
+/// <param name="Kind">info, int, text, hex, bool, choice, date, time, or page for a link to the page in <paramref name="Value"/>.</param>
 /// <param name="Display">The name of the value, for choices, or an explanation of it.</param>
-/// <param name="List">Where to get the options, for long lists. Short ones are in <paramref name="Options"/>.</param>
+/// <param name="List">The name of a list with the options: one of the page, or one to fetch. Short ones are in <paramref name="Options"/>.</param>
 /// <param name="Characters">Special characters of the game, by code point. Some have no picture outside the game, only a name.</param>
 /// <param name="Mark">A short remark such as "Illegal".</param>
+/// <param name="Picture">Folder and name of a picture, for example "item/4".</param>
 internal sealed record FormField(
     string Id, string Label, string Kind, JsonNode? Value = null, string? Display = null,
     long? Min = null, long? Max = null, int? MaxLength = null,
-    string? List = null, IReadOnlyList<FormOption>? Options = null, IReadOnlyList<FormOption>? Characters = null, string? Mark = null, bool Disabled = false);
+    string? List = null, IReadOnlyList<FormOption>? Options = null, IReadOnlyList<FormOption>? Characters = null, string? Mark = null, bool Disabled = false,
+    string? Picture = null);
 
 internal sealed record FormOption(int Value, string Text);
 
 /// <param name="Confirm">What the action will do, for the user to agree to first.</param>
-internal sealed record FormAction(string Id, string Label, string? Confirm = null, bool Disabled = false);
+/// <param name="File">
+/// What the action does with a file: "import" needs one from the user, "picture" needs a picture, "export" makes one,
+/// "play" makes a sound to play.
+/// </param>
+internal sealed record FormAction(string Id, string Label, string? Confirm = null, bool Disabled = false, string? File = null);
+
+/// <summary>A file made by an action.</summary>
+internal sealed record FormFile(string Name, byte[] Data);
 
 /// <summary>Creates fields together with the code that applies a new value.</summary>
-internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList)
+internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList, FormView? view = null)
 {
+    private readonly FormView _view = view ?? new FormView();
     private readonly Dictionary<string, Action<JsonElement>> _setters = [];
     private readonly Dictionary<string, Action> _actions = [];
+    private readonly Dictionary<string, Action<string, byte[]>> _imports = [];
+    private readonly Dictionary<string, Action<byte[], int, int>> _pictures = [];
+    private readonly Dictionary<string, Func<FormFile>> _exports = [];
     private readonly List<FormSection> _sections = [];
+    private readonly Dictionary<string, IReadOnlyList<FormOption>> _lists = [];
+    private readonly Dictionary<IReadOnlyList<ComboItem>, string> _listNames = new(ReferenceEqualityComparer.Instance);
+    private int? _found;
 
-    public FormPage Build(string id) => new(id, _sections);
+    /// <summary>The title of a page that is reached from <see cref="Parent"/>.</summary>
+    public string? Title { get; set; }
+    public string? Parent { get; set; }
+
+    /// <summary>What to tell the user after a change.</summary>
+    public string? Message { get; set; }
+
+    /// <summary>Set by a setter or an action that only changes what is shown.</summary>
+    public bool OnlyView { get; set; }
+
+    public FormPage Build(string id) => new(id, _sections, Title, Parent, _found, _lists.Count > 0 ? _lists : null);
+
+    /// <summary>The entries that match what the user searches for, as many as fit on the page. Can be used once per page.</summary>
+    public IReadOnlyList<T> Find<T>(IEnumerable<T> entries, Func<T, string> getText)
+    {
+        var search = _view.Search.Trim();
+        var found = entries.Where(entry => search.Length == 0 || getText(entry).Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        _found = found.Count;
+        return found.Count <= _view.Limit ? found : found[..Math.Max(_view.Limit, 0)];
+    }
 
     public void Set(string id, JsonElement value)
     {
@@ -61,6 +108,24 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
         run();
     }
 
+    public void Import(string id, string name, byte[] data)
+    {
+        if (!_imports.TryGetValue(id, out var import))
+            throw new BridgeException("invalid_action", "This is not possible at the moment.");
+        import(name, data);
+    }
+
+    /// <param name="pixels">One byte of brightness for each pixel.</param>
+    public void ImportPicture(string id, byte[] pixels, int width, int height)
+    {
+        if (!_pictures.TryGetValue(id, out var import))
+            throw new BridgeException("invalid_action", "This is not possible at the moment.");
+        import(pixels, width, height);
+    }
+
+    public FormFile Export(string id) =>
+        _exports.TryGetValue(id, out var export) ? export() : throw new BridgeException("invalid_action", "This is not possible at the moment.");
+
     private static BridgeException Invalid(string message) => new("invalid_value", message);
 
     public FormSection Section(string title = "", params ReadOnlySpan<FormField> fields)
@@ -80,6 +145,10 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
     }
 
     public static FormField Info(string id, string label, string text) => new(id, label, "info", text);
+
+    /// <summary>A link to another page.</summary>
+    public static FormField Link(string page, string label, string? display = null, string? picture = null, string? mark = null) =>
+        new(page, label, "page", page, display, Mark: mark, Picture: picture);
 
     /// <summary>A number. Numbers outside the limits become the nearest limit, as in PKHeX.</summary>
     public FormField Int(string id, string label, long value, long min, long max, Action<long> set, string? display = null, string? mark = null, bool disabled = false)
@@ -139,12 +208,35 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
         return new FormField(id, label, "date", value?.ToString("yyyy-MM-dd"));
     }
 
-    /// <summary>A choice from a short list that is sent along.</summary>
+    /// <summary>A time of day, as hours, minutes and seconds.</summary>
+    public FormField Time(string id, string label, TimeOnly value, Action<TimeOnly> set)
+    {
+        _setters.Add(id, json =>
+        {
+            if (!TimeOnly.TryParseExact(json.GetString(), ["H:mm:ss", "H:mm"], out var time))
+                throw Invalid("Enter a time like 18:05:00.");
+            set(time);
+        });
+        return new FormField(id, label, "time", value.ToString("HH:mm:ss"), MaxLength: 8);
+    }
+
+    /// <summary>A choice from a list that is sent along. Fields that share a longer one should pass the same object.</summary>
     public FormField Choice(string id, string label, int value, IReadOnlyList<ComboItem> items, Action<int> set, string? mark = null)
     {
+        const int shortest = 20;
         AddChoice(id, value, items, set);
-        return new FormField(id, label, "choice", value, Name(items, value), Options: [.. items.Select(i => new FormOption(i.Value, i.Text))], Mark: mark);
+        var field = new FormField(id, label, "choice", value, Name(items, value), Mark: mark);
+        if (items.Count < shortest)
+            return field with { Options = GetOptions(items) };
+        if (!_listNames.TryGetValue(items, out var list))
+        {
+            _listNames[items] = list = $"page:{_lists.Count}";
+            _lists.Add(list, GetOptions(items));
+        }
+        return field with { List = list };
     }
+
+    private static IReadOnlyList<FormOption> GetOptions(IReadOnlyList<ComboItem> items) => [.. items.Select(item => new FormOption(item.Value, item.Text))];
 
     /// <summary>A choice from a long list, which the app fetches by name when it is needed.</summary>
     public FormField Choice(string id, string label, int value, string list, Action<int> set, string? mark = null)
@@ -182,6 +274,30 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
 
     /// <summary>An action that has nothing to do at the moment.</summary>
     public static FormAction NoAction(string id, string label) => new(id, label, Disabled: true);
+
+    /// <summary>An action that the user chooses a file for. It gets the name and the content.</summary>
+    public FormAction ImportAction(string id, string label, Action<string, byte[]> run)
+    {
+        _imports.Add(id, run);
+        return new FormAction(id, label, File: "import");
+    }
+
+    /// <summary>An action that the user chooses a picture for. It gets one byte for each pixel, the width and the height.</summary>
+    public FormAction PictureAction(string id, string label, Action<byte[], int, int> run)
+    {
+        _pictures.Add(id, run);
+        return new FormAction(id, label, File: "picture");
+    }
+
+    /// <summary>An action that makes a file. It must not change anything.</summary>
+    public FormAction ExportAction(string id, string label, Func<FormFile> run)
+    {
+        _exports.Add(id, run);
+        return new FormAction(id, label, File: "export");
+    }
+
+    /// <summary>An action that plays a sound, which it gets as a WAV file.</summary>
+    public FormAction PlayAction(string id, string label, Func<FormFile> run) => ExportAction(id, label, run) with { File = "play" };
 
     public static IReadOnlyList<ComboItem> Items(params IEnumerable<string> names) => [.. names.Select((name, index) => new ComboItem(name, index))];
 }

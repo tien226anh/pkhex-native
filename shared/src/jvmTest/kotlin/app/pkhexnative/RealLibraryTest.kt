@@ -1,10 +1,15 @@
 package app.pkhexnative
 
+import app.pkhexnative.core.CHOOSE_TYPE
+import app.pkhexnative.core.FormField
+import app.pkhexnative.core.PageView
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
 import app.pkhexnative.core.box
 import app.pkhexnative.core.closeSave
 import app.pkhexnative.core.openSave
+import app.pkhexnative.core.openSaveEditor
+import app.pkhexnative.core.saveEditorPage
 import app.pkhexnative.core.selfCheck
 import java.io.File
 import kotlin.test.Test
@@ -22,6 +27,7 @@ class RealLibraryTest {
     @Test
     fun compiledLibraryIsComplete() {
         assertContains(core.selfCheck(sample("brilliant-diamond.bin")), "Brilliant Diamond")
+        assertContains(core.selfCheck(sample("black2.sav")), "Black 2") // the phones' tests use this one
     }
 
     @Test
@@ -41,6 +47,23 @@ class RealLibraryTest {
             assertEquals(false, pikachu.legal)
             core.closeSave(save)
             assertEquals("invalid_save", assertFailsWith<PkhexException> { core.box(save, 0) }.code)
+        }
+    }
+
+    /** Every kind of block data finds its properties in another way, which ahead-of-time compilation could break. */
+    @Test
+    fun blockDataIsComplete() {
+        val question = core.openSave(sample("sword.bin"), "main", CHOOSE_TYPE).question!!
+        val sword = question.options.first { "Sword" in it.label }.id
+        for ((file, choice, least) in listOf(Triple("black2.sav", null, 30), Triple("sword.bin", sword, 500))) {
+            val save = core.openSave(sample(file), "main", choice).save!!
+            val blocks = core.openSaveEditor(save, "blocks").page
+            assertTrue(blocks.found!! > least, "$file has ${blocks.found} blocks")
+            val named = core.saveEditorPage(save, PageView("main", search = if (choice == null) "PlayerData" else "MyStatus")).page
+            val block = core.saveEditorPage(save, PageView(named.sections.flatMap { it.fields }.first().id)).page
+            val properties = block.sections.first { it.title == "Properties" }.fields
+            assertTrue(properties.any { it.kind == FormField.INT }, "$file: $properties")
+            core.closeSave(save)
         }
     }
 

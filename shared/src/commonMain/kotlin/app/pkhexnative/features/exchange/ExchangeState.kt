@@ -179,7 +179,11 @@ class ExchangeState internal constructor(
     private fun export(choosePlace: (name: String) -> Unit, make: (SaveInfo) -> ExportedFile) = app.run {
         app.editor.applyTyped()
         val save = app.save ?: return@run
-        val made = withContext(worker) { make(save) }
+        offer(withContext(worker) { make(save) }, choosePlace)
+    }
+
+    /** Asks where to put a finished file. */
+    internal fun offer(made: ExportedFile, choosePlace: (name: String) -> Unit) {
         file = made
         choosePlace(made.name)
     }

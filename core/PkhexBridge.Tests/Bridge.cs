@@ -56,7 +56,19 @@ internal static class Bridge
         .SelectMany(section => section.GetProperty("fields").EnumerateArray().Concat(section.TryGetProperty("table", out var table)
             ? table.GetProperty("rows").EnumerateArray().SelectMany(row => row.GetProperty("cells").EnumerateArray()).Where(cell => cell.ValueKind != JsonValueKind.Null)
             : []))
+        .Select(field => WithOptions(field, state.GetProperty("page")))
         .ToDictionary(field => field.GetProperty("id").GetString()!);
+
+    /// <summary>Puts the options that fields of a page share into the field.</summary>
+    private static JsonElement WithOptions(JsonElement field, JsonElement page)
+    {
+        if (!field.TryGetProperty("list", out var list) || !page.TryGetProperty("lists", out var lists) || !lists.TryGetProperty(list.GetString()!, out var options))
+            return field;
+        var copy = System.Text.Json.Nodes.JsonObject.Create(field)!;
+        copy.Remove("list");
+        copy["options"] = System.Text.Json.Nodes.JsonNode.Parse(options.GetRawText());
+        return JsonSerializer.SerializeToElement(copy);
+    }
 
     public static JsonElement? Action(JsonElement state, string id)
     {

@@ -1,4 +1,4 @@
-@file:OptIn(BetaInteropApi::class, ExperimentalComposeUiApi::class)
+@file:OptIn(BetaInteropApi::class, ExperimentalForeignApi::class, ExperimentalComposeUiApi::class)
 
 package app.pkhexnative
 
@@ -9,7 +9,12 @@ import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.filesDir
 import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.suspendCancellableCoroutine
+import platform.AVFAudio.AVAudioPlayer
+import platform.Foundation.NSData
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
@@ -20,7 +25,7 @@ import platform.Foundation.dataTaskWithURL
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-actual fun platform() = Platform(recovery = Recovery(PlatformFile(FileKit.filesDir, "recovery")), downloader = ::download)
+actual fun platform() = Platform(recovery = Recovery(PlatformFile(FileKit.filesDir, "recovery")), downloader = ::download, player = ::play)
 
 actual fun textClip(text: String) = ClipEntry.withPlainText(text)
 
@@ -28,6 +33,14 @@ actual fun textClip(text: String) = ClipEntry.withPlainText(text)
 @Suppress("unused")
 fun receiveFile(url: NSURL) {
     incomingFiles.trySend(listOf(PlatformFile(url)))
+}
+
+/** Keeps the sound alive while it plays. */
+private var player: AVAudioPlayer? = null
+
+private fun play(sound: ByteArray) {
+    val data = sound.usePinned { NSData.create(bytes = it.addressOf(0), length = sound.size.toULong()) }
+    player = AVAudioPlayer(data = data, error = null).also { it.play() }
 }
 
 private suspend fun download(url: String): String = suspendCancellableCoroutine { continuation ->

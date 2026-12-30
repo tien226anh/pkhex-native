@@ -170,10 +170,10 @@ private fun PkhexCore.file(method: String, save: SaveInfo, at: SlotRef?) = file(
     if (at != null) put("at", at)
 })
 
-private fun PkhexCore.file(reply: FileReply) = ExportedFile(reply.name, take(Blob(reply.blob, reply.length)), reply.count)
+internal fun PkhexCore.file(reply: FileReply) = ExportedFile(reply.name, take(Blob(reply.blob, reply.length)), reply.count)
 
 @Serializable
-private class FileReply(val blob: Int, val length: Int, val name: String, val count: Int = 1, val lines: List<String> = emptyList())
+internal class FileReply(val blob: Int, val length: Int, val name: String, val count: Int = 1, val lines: List<String> = emptyList())
 
 @Serializable
 private class TeamLink(val url: String? = null)

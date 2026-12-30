@@ -81,6 +81,12 @@ internal sealed record Nothing;
 [JsonSerializable(typeof(Result<ExportedFile>))]
 [JsonSerializable(typeof(Result<ExportedQr>))]
 [JsonSerializable(typeof(Result<ExportedText>))]
+[JsonSerializable(typeof(Result<SaveEditorList>))]
+[JsonSerializable(typeof(FormOpenArgs))]
+[JsonSerializable(typeof(FormArgs))]
+[JsonSerializable(typeof(FormSetArgs))]
+[JsonSerializable(typeof(FormActionArgs))]
+[JsonSerializable(typeof(Result<FormState>))]
 internal sealed partial class BridgeJson : JsonSerializerContext;
 
 /// <summary>The methods a caller can use, by name.</summary>

@@ -15,6 +15,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -56,7 +57,8 @@ import kotlin.time.Instant
 @Composable
 fun Field(field: FormField, state: FormState, modifier: Modifier = Modifier) {
     when (field.kind) {
-        FormField.INT, FormField.HEX, FormField.TEXT -> TextEntry(field, state, modifier)
+        FormField.INT, FormField.HEX, FormField.TEXT, FormField.TIME -> TextEntry(field, state, modifier)
+        FormField.PAGE -> Link(field, state, modifier)
         FormField.BOOL -> Toggle(field, state, modifier)
         FormField.CHOICE -> Choice(field, state, modifier)
         FormField.DATE -> Date(field, state, modifier)
@@ -77,6 +79,20 @@ private fun Remark(field: FormField) {
     if (field.display != null && field.kind != FormField.CHOICE) Text(field.display, style = MaterialTheme.typography.bodySmall)
     if (field.mark != null) Text(field.mark, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 }
+
+/** Opens another page. */
+@Composable
+private fun Link(field: FormField, state: FormState, modifier: Modifier) =
+    OutlinedCard({ field.value?.contentOrNull?.let(state::showPage) }, modifier, enabled = !field.disabled) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (field.picture != null) Picture(field.picture)
+            Column(Modifier.weight(1f)) {
+                Text(field.label)
+                Remark(field)
+            }
+            Icon(Icons.Next, contentDescription = null)
+        }
+    }
 
 @Composable
 private fun TextEntry(field: FormField, state: FormState, modifier: Modifier) {
@@ -131,6 +147,7 @@ private val FormField.keyboard
 /** Leaves out what the field can never hold. PKHeX.Core checks the rest. */
 private fun FormField.clean(text: String) = when (kind) {
     FormField.INT -> text.filterIndexed { i, c -> c in '0'..'9' || c == '-' && i == 0 && (min ?: 0) < 0 }.take(18)
+    FormField.TIME -> text.filter { it in '0'..'9' || it == ':' }.take(maxLength ?: Int.MAX_VALUE)
     FormField.HEX -> text.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(maxLength ?: Int.MAX_VALUE)
     else -> text.replace("\n", "").take(maxLength ?: Int.MAX_VALUE)
 }
@@ -216,7 +233,7 @@ internal fun Cell(field: FormField, state: FormState, modifier: Modifier) = Colu
         if (field.mark != null) error(field.mark)
     }
     when (field.kind) {
-        FormField.INT -> NumberCell(field, state, spoken)
+        FormField.INT, FormField.HEX, FormField.TEXT, FormField.TIME -> TextCell(field, state, spoken)
         FormField.CHOICE -> Choice(field, state, spoken, inTable = true)
         FormField.BOOL -> Checkbox(field.value?.booleanOrNull == true, { state.set(field, JsonPrimitive(it)) }, spoken, enabled = !field.disabled)
         else -> {
@@ -228,7 +245,7 @@ internal fun Cell(field: FormField, state: FormState, modifier: Modifier) = Colu
 }
 
 @Composable
-private fun NumberCell(field: FormField, state: FormState, modifier: Modifier) {
+private fun TextCell(field: FormField, state: FormState, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val wrong = state.problem(field) != null || field.mark != null
     Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.extraSmall, if (wrong) colors.errorContainer else colors.surfaceVariant) {

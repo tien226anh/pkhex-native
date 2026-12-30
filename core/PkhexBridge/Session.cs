@@ -14,6 +14,9 @@ internal sealed class Session(int id, OpenedSave opened, string name, History hi
     /// <summary>The Pokémon being edited, if any.</summary>
     public PokemonEditor? Editor { get; set; }
 
+    /// <summary>The save editor that is open, if any.</summary>
+    public OpenForm? Form { get; set; }
+
     /// <summary>What the user is about to import, if anything.</summary>
     public ImportList? Import { get; set; }
 

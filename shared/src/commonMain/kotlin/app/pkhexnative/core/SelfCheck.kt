@@ -53,6 +53,19 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
     clearImport(save)
     val archive = exportBoxes(save, box = 4, FolderNames.Name, FileNumbers.Slot)
     check(importFile(save, archive.name, archive.data).usable == 1) { "An archive was not read." }
+
+    // The block data editor finds the properties of PKHeX's classes through reflection.
+    fun fields(page: FormPage) = page.sections.flatMap { it.fields }
+    val blocks = openSaveEditor(save, "blocks").page
+    check((blocks.found ?: 0) >= 35) { "Only ${blocks.found} blocks were found." }
+    val pages = sequenceOf(blocks) + fields(blocks).asSequence().filter { it.kind == FormField.PAGE }.map { saveEditorPage(save, PageView(it.id)).page }
+    check(pages.any { page -> fields(page).any { it.kind == FormField.INT } }) { "No block has properties to change." }
+
+    openSaveEditor(save, "items")
+    runSaveAction(save, PageView("0"), "giveAll")
+    commitSaveEditor(save)
+    check((openSaveEditor(save, "items").page.found ?: 0) > 20) { "A save editor did not work." }
+    cancelSaveEditor(save)
     closeSave(save)
     return "PKHeX ${check.pkhexVersion}, ${save.game} read"
 }

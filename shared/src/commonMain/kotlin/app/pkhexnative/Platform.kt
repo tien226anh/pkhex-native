@@ -12,6 +12,7 @@ class Platform(
     val finder: FileFinder? = null,
     val unpacker: Unpacker? = null,
     val downloader: Downloader? = null,
+    val player: Player? = null,
 )
 
 /** Replaces a file after copying it to a backup, and returns where the backup is. */
@@ -32,6 +33,11 @@ fun interface Unpacker {
 /** Downloads a text. The app only does this after asking the user. */
 fun interface Downloader {
     suspend fun download(url: String): String
+}
+
+/** Starts to play a WAV file and returns at once. */
+fun interface Player {
+    fun play(sound: ByteArray)
 }
 
 expect fun platform(): Platform

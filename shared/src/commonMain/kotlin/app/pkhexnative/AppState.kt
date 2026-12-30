@@ -20,10 +20,12 @@ import app.pkhexnative.core.markExported
 import app.pkhexnative.core.openSave
 import app.pkhexnative.core.preview
 import app.pkhexnative.core.redo
+import app.pkhexnative.core.saveEditors
 import app.pkhexnative.core.selectSlot
 import app.pkhexnative.core.undo
 import app.pkhexnative.features.boxes.BoxState
 import app.pkhexnative.features.exchange.ExchangeState
+import app.pkhexnative.features.forms.SaveEditorState
 import app.pkhexnative.features.pokemon.EditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.exists
@@ -92,6 +94,9 @@ class AppState(
     /** Importing and exporting Pokémon. */
     val exchange = ExchangeState(this, core, platform, worker)
 
+    /** The editors for other parts of the save. */
+    val forms = SaveEditorState(this, core, platform, worker)
+
     /** Where the open save came from. Null after restoring a recovery copy. */
     private var file by mutableStateOf<PlatformFile?>(null)
     private var job: Job? = null
@@ -113,7 +118,12 @@ class AppState(
             return@run
         }
         val saveFile = files.firstOrNull { it.size() <= MAX_SAVE_BYTES && isSave(it) }
-        if (saveFile != null) open(saveFile) else if (files.isNotEmpty()) exchange.importFiles(files)
+        when {
+            saveFile != null -> open(saveFile)
+            files.isEmpty() -> {}
+            forms.current != null -> throw PkhexException("editor_open", "Close ${forms.current?.title} before importing Pokémon.")
+            else -> exchange.importFiles(files)
+        }
     }
 
     private suspend fun isSave(file: PlatformFile): Boolean {
@@ -142,11 +152,11 @@ class AppState(
     /** Runs [action] at once if there are no unsaved changes, otherwise after asking. */
     fun ifChangesMayBeLost(accept: String, action: () -> Unit) = run {
         val current = save
-        if (current != null && (current.dirty || editor.hasChanges)) {
-            val text = if (current.dirty) {
-                "${current.name} has changes you have not exported. They will be lost."
-            } else {
-                "The changes to ${editor.name} are not in the ${editor.home} yet. They will be lost."
+        if (current != null && (current.dirty || editor.hasChanges || forms.hasChanges)) {
+            val text = when {
+                current.dirty -> "${current.name} has changes you have not exported. They will be lost."
+                forms.hasChanges -> "The changes in ${forms.current?.title} are not in the save yet. They will be lost."
+                else -> "The changes to ${editor.name} are not in the ${editor.home} yet. They will be lost."
             }
             prompt = Prompt("Discard your changes?", text, accept, onAccept = action)
         } else {
@@ -185,8 +195,8 @@ class AppState(
             question = result.question?.let { asked -> Question(asked) { load(source, it, recovered) } }
             return@run
         }
-        val contents = try {
-            withContext(worker) { boxes.read(opened) }
+        val (contents, editors) = try {
+            withContext(worker) { boxes.read(opened) to core.saveEditors(opened) }
         } catch (e: PkhexException) {
             core.closeSave(opened)
             throw e
@@ -194,6 +204,7 @@ class AppState(
         save?.let(core::closeSave)
         editor.reset()
         exchange.reset()
+        forms.reset(editors)
         save = opened
         boxes.reset(contents)
         file = source.takeUnless { recovered }
@@ -213,6 +224,7 @@ class AppState(
             val changed = withContext(worker) { core.selectSlot(current, slot) }
             editor.reset()
             exchange.reset()
+            forms.reset(withContext(worker) { core.saveEditors(changed) })
             boxes.reset(withContext(worker) { boxes.read(changed) })
             save = changed
             updateRecovery()
@@ -305,7 +317,7 @@ class AppState(
             previous?.cancelAndJoin()
             val current = save
             try {
-                if (current != null && (current.dirty || editor.pokemon?.dirty == true)) {
+                if (current != null && (current.dirty || editor.pokemon?.dirty == true || forms.current?.dirty == true)) {
                     delay(300) // several quick edits need only one copy
                     recovery.write(current.name, withContext(worker) { core.export(current, current.name, includeEditor = true) }.data)
                 } else {

@@ -36,6 +36,11 @@ internal sealed class Lists(SaveFile save)
 
     public static string Regions(int country) => $"regions:{country}";
 
+    /// <summary>The countries of the DS games, which have numbers of their own.</summary>
+    public static string OldCountries(int generation) => $"oldCountries:{generation}";
+
+    public static string OldRegions(int generation, int country) => $"oldRegions:{generation}:{country}";
+
     public static string MemoryArguments(MemoryArgType type, int generation) => $"memoryArguments:{(int)type}:{generation}";
 
     private IReadOnlyList<ComboItem> Create(string name)
@@ -61,11 +66,19 @@ internal sealed class Lists(SaveFile save)
             ("countries", []) => Util.GetCountryRegionList("countries", GameInfo.CurrentLanguage),
             ("regions", [0]) => [new ComboItem("", 0)],
             ("regions", [> 0 and < 256 and var country]) => Util.GetCountryRegionList($"sr_{country:000}", GameInfo.CurrentLanguage),
+            ("oldCountries", [(4 or 5) and var generation]) => Util.GetCountryRegionList($"gen{generation}_countries", GameInfo.CurrentLanguage),
+            ("oldRegions", [(4 or 5) and var generation, >= 0 and < 256 and var country]) => GetOldRegions(generation, country),
             ("memories", []) => [.. Memory.Memory.Select(item => item with { Text = item.Value == 0 ? "None" : DescribeMemory(item.Text) })],
             ("memoryArguments", [var type, var generation]) => Memory.GetArgumentStrings((MemoryArgType)type, generation),
             ("ribbons", []) => Ribbons(),
             _ => throw Unknown(name),
         };
+    }
+
+    private static List<ComboItem> GetOldRegions(int generation, int country)
+    {
+        var regions = Util.GetCountryRegionList($"gen{generation}_sr_{country:000}", GameInfo.CurrentLanguage);
+        return regions.Count > 0 ? regions : Util.GetCountryRegionList($"gen{generation}_sr_default", GameInfo.CurrentLanguage);
     }
 
     /// <summary>The sentences have gaps for names that are only known once a memory is chosen.</summary>

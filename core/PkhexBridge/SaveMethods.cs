@@ -19,7 +19,7 @@ internal sealed record SaveInfo(
 
 internal sealed record SaveSlotArgs(int Save, int Slot);
 
-/// <param name="IncludeEditor">For the recovery copy: also puts the Pokémon being edited in its slot.</param>
+/// <param name="IncludeEditor">For the recovery copy: also includes the Pokémon and the save editor that are open.</param>
 internal sealed record ExportArgs(int Save, string Name, bool IncludeEditor = false);
 
 /// <param name="Version">Pass this to "save.exported" once the file has been written.</param>
@@ -90,7 +90,7 @@ internal static class SaveMethods
             throw new BridgeException("invalid_slot", "This file does not have that save.");
         save.CurrentSlot = args.Slot;
         session.Box = 0;
-        (session.Editor, session.Import) = (null, null); // they belong to the other save
+        (session.Editor, session.Import, session.Form) = (null, null, null); // they belong to the other save
         return Describe(session);
     }
 
@@ -98,9 +98,16 @@ internal static class SaveMethods
     {
         var session = Sessions.Get(args.Save);
         session.Activate();
-        var edited = args.IncludeEditor && session.Editor is { Dirty: true } editor ? editor.StoreInCopy() : null;
+        var edited = args.IncludeEditor ? GetUnfinished(session) : null;
         var blob = Blobs.Add(SaveWriter.Write(session, args.Name, edited));
         return new ExportInfo(blob.Blob, blob.Length, session.History.Version, PathUtil.CleanFileName(session.Save.Metadata.BAKName));
+    }
+
+    /// <summary>The save with everything that is being edited, or null if there is no such edit.</summary>
+    private static SaveFile? GetUnfinished(Session session)
+    {
+        var edited = session.Form is { Dirty: true } form ? form.TryFinish() : null;
+        return session.Editor is { Dirty: true } editor ? editor.StoreInCopy(edited) ?? edited : edited;
     }
 
     private static SaveInfo Exported(ExportedArgs args)

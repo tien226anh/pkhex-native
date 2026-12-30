@@ -28,7 +28,11 @@ internal sealed record FormTable(IReadOnlyList<string> Columns, List<FormRow> Ro
 /// <param name="Picture">Folder and name of a picture, for example "item/4".</param>
 internal sealed record FormRow(string Label, IReadOnlyList<FormField?> Cells, string? Picture = null);
 
-/// <param name="Kind">info, int, text, hex, bool, choice, date, time, or page for a link to the page in <paramref name="Value"/>.</param>
+/// <param name="Kind">
+/// info, int, text, hex, bool, choice, date, time, page for a link to the page in <paramref name="Value"/>, or picture
+/// for a PNG file as base 64. The user can tap a picture unless it is disabled: that sets the number of the pixel,
+/// counted from the left of the first line.
+/// </param>
 /// <param name="Display">The name of the value, for choices, or an explanation of it.</param>
 /// <param name="List">The name of a list with the options: one of the page, or one to fetch. Short ones are in <paramref name="Options"/>.</param>
 /// <param name="Characters">Special characters of the game, by code point. Some have no picture outside the game, only a name.</param>
@@ -44,8 +48,8 @@ internal sealed record FormOption(int Value, string Text);
 
 /// <param name="Confirm">What the action will do, for the user to agree to first.</param>
 /// <param name="File">
-/// What the action does with a file: "import" needs one from the user, "picture" needs a picture, "export" makes one,
-/// "play" makes a sound to play.
+/// What the action does with a file: "import" needs one from the user, "picture" needs a picture in shades of grey,
+/// "colorPicture" one in colour, "export" makes a file, "play" makes a sound to play.
 /// </param>
 internal sealed record FormAction(string Id, string Label, string? Confirm = null, bool Disabled = false, string? File = null);
 
@@ -59,7 +63,7 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
     private readonly Dictionary<string, Action<JsonElement>> _setters = [];
     private readonly Dictionary<string, Action> _actions = [];
     private readonly Dictionary<string, Action<string, byte[]>> _imports = [];
-    private readonly Dictionary<string, Action<byte[], int, int>> _pictures = [];
+    private readonly Dictionary<string, (int BytesPerPixel, Action<byte[], int, int> Run)> _pictures = [];
     private readonly Dictionary<string, Func<FormFile>> _exports = [];
     private readonly List<FormSection> _sections = [];
     private readonly Dictionary<string, IReadOnlyList<FormOption>> _lists = [];
@@ -115,12 +119,14 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
         import(name, data);
     }
 
-    /// <param name="pixels">One byte of brightness for each pixel.</param>
+    /// <param name="pixels">For each pixel one byte of brightness, or blue, green, red and opacity, depending on the action.</param>
     public void ImportPicture(string id, byte[] pixels, int width, int height)
     {
         if (!_pictures.TryGetValue(id, out var import))
             throw new BridgeException("invalid_action", "This is not possible at the moment.");
-        import(pixels, width, height);
+        if (width <= 0 || height <= 0 || (long)width * height * import.BytesPerPixel != pixels.Length)
+            throw new BridgeException("bad_request", "The size of the picture is wrong.");
+        import.Run(pixels, width, height);
     }
 
     public FormFile Export(string id) =>
@@ -191,6 +197,23 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
         if (!disabled)
             _setters.Add(id, json => set(json.GetBoolean()));
         return new FormField(id, label, "bool", value, Mark: mark, Disabled: disabled);
+    }
+
+    /// <param name="tap">Gets the column and the line of the square that the user taps.</param>
+    /// <param name="help">What tapping does.</param>
+    public FormField Picture(string id, string label, Canvas canvas, Action<int, int>? tap = null, string? help = null)
+    {
+        if (tap is not null)
+        {
+            _setters.Add(id, json =>
+            {
+                var pixel = json.GetInt32();
+                if (pixel < 0 || pixel >= canvas.PixelWidth * canvas.PixelHeight)
+                    throw Invalid("This is outside the picture.");
+                tap(pixel % canvas.PixelWidth / canvas.Scale, pixel / canvas.PixelWidth / canvas.Scale);
+            });
+        }
+        return new FormField(id, label, "picture", Convert.ToBase64String(canvas.ToPng()), help, Disabled: tap is null);
     }
 
     /// <summary>A date, or null when there is none.</summary>
@@ -266,6 +289,41 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
         return $"#{value}";
     }
 
+    /// <summary>
+    /// A list without gaps, with a field for each entry and one to add another. Choosing none removes an entry.
+    /// </summary>
+    /// <param name="none">The value of the option for no entry.</param>
+    /// <param name="max">How many entries fit.</param>
+    /// <param name="isUnique">Each value fits once: choosing one that is there already swaps the two.</param>
+    public void AddList(FormSection section, string id, IReadOnlyList<int> values, int max, int none, IReadOnlyList<ComboItem> items,
+        Action<int[]> set, bool isUnique = false)
+    {
+        for (var i = 0; i < values.Count; i++)
+        {
+            var index = i;
+            section.Fields.Add(Choice($"{id}{i}", $"{i + 1}", values[i], items, chosen =>
+            {
+                var changed = values.ToList();
+                var other = isUnique ? changed.IndexOf(chosen) : -1;
+                if (other >= 0)
+                    changed[other] = changed[index];
+                if (chosen == none)
+                    changed.RemoveAt(index);
+                else
+                    changed[index] = chosen;
+                set([.. changed]);
+            }));
+        }
+        if (values.Count >= max)
+            return;
+        var options = isUnique ? [.. items.Where(item => !values.Contains(item.Value))] : items;
+        section.Fields.Add(Choice("add", "Add", none, options, chosen =>
+        {
+            if (chosen != none)
+                set([.. values, chosen]);
+        }));
+    }
+
     public FormAction Action(string id, string label, Action run, string? confirm = null)
     {
         _actions.Add(id, run);
@@ -285,8 +343,15 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
     /// <summary>An action that the user chooses a picture for. It gets one byte for each pixel, the width and the height.</summary>
     public FormAction PictureAction(string id, string label, Action<byte[], int, int> run)
     {
-        _pictures.Add(id, run);
+        _pictures.Add(id, (1, run));
         return new FormAction(id, label, File: "picture");
+    }
+
+    /// <summary>Like <see cref="PictureAction"/>, but it gets blue, green, red and opacity of each pixel.</summary>
+    public FormAction ColorPictureAction(string id, string label, Action<byte[], int, int> run)
+    {
+        _pictures.Add(id, (4, run));
+        return new FormAction(id, label, File: "colorPicture");
     }
 
     /// <summary>An action that makes a file. It must not change anything.</summary>

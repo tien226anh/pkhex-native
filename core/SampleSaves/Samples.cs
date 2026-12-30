@@ -10,7 +10,7 @@ public static class Samples
         var sav = BlankSaveFile.Get(version, "Ash");
         Fill(sav);
         if (sav is SAV5 bw)
-            Blanks.ClearGifts(bw);
+            Blanks.ClearEncrypted(bw);
         return sav.Write().ToArray();
     }
 

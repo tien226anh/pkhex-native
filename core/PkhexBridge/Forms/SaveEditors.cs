@@ -22,10 +22,16 @@ internal static class SaveEditors
 
     public static readonly SaveEditor[] All =
     [
-        // For every generation. The two others with a gap in Supports have an editor of their own for the remaining games.
-        new("trainer", "Trainer Info", save => save.HasParty || save is SAV7b, (save, _) => new TrainerForm(save), save => save.Generation < 6 && save is not SAV4BR),
+        // For every generation. Those with a gap in Supports have an editor of their own for the remaining games.
+        new("trainer", "Trainer Info", save => save.HasParty || save is SAV7b, (save, _) => save is SAV4BR wii ? new RevolutionTrainerForm(wii) : new TrainerForm(save), save => save.Generation < 6),
         new("items", "Items", save => (save.HasParty && save is not SAV4BR) || save is SAV7b, (save, _) => new ItemsForm(save)),
-        new("pokedex", "Pokédex", save => save.HasPokeDex, (save, _) => new PokedexForm(save), save => save is SAV1 or SAV2 or SAV3),
+        new("pokedex", "Pokédex", save => save.HasPokeDex,
+            (save, _) => save switch
+            {
+                SAV4 sav4 => new Pokedex4Form(sav4),
+                SAV5 sav5 => new Pokedex5Form(sav5),
+                _ => new PokedexForm(save),
+            }, save => save is SAV1 or SAV2 or SAV3 or SAV4 or SAV5),
         new("flags", "Event Flags", save => save is IEventFlag37 or IEventFlagProvider37 or SAV1 or SAV2 or SAV8BS or SAV7b or SAV9ZA,
             EventFlagsForm.Create, save => save is IEventFlag37 or IEventFlagProvider37 or SAV1 or SAV2),
         new("gifts", "Mystery Gifts", save => save is IMysteryGiftStorageProvider, (save, _) => new GiftsForm(save)),
@@ -39,7 +45,13 @@ internal static class SaveEditors
         new("hallOfFame", "Hall of Fame", save => save is ISaveBlock6Main or SAV7 or SAV3 { IsMisconfiguredSize: false } or SAV1,
             (save, _) => save is SAV1 rby ? new HallOfFame1Form(rby) : new HallOfFame3Form((SAV3)save), save => save is SAV1 or SAV3),
         new("misc", "Misc Edits", save => save is SAV2 { Version: GameVersion.C } or SAV3 or SAV4 or SAV5 or SAV8BS,
-            (save, _) => save is SAV2 crystal ? new CrystalForm(crystal) : new Misc3Form((SAV3)save), save => save is SAV2 or SAV3),
+            (save, _) => save switch
+            {
+                SAV2 crystal => new CrystalForm(crystal),
+                SAV3 gba => new Misc3Form(gba),
+                SAV4 ds => new Misc4Form(ds),
+                _ => new Misc5Form((SAV5)save),
+            }, save => save is not SAV8BS),
 
         // Generations 2 and 3
         new("clock", "Clock (RTC)", save => (save.Generation == 2 && save is not SAV2Stadium) || save is SAV3 { SmallBlock: ISaveBlock3SmallHoenn },
@@ -50,22 +62,23 @@ internal static class SaveEditors
         new("wallpaper", "Save My Wallpaper", save => save is SAV3RSBox, (save, _) => new WallpaperForm((SAV3RSBox)save)),
 
         // Generation 4
-        new("korean", "Korean Save Conversion", save => save is SAV4),
-        new("honeyTree", "Honey Tree", save => save is SAV4Sinnoh),
-        new("underground", "Underground", save => save is SAV4Sinnoh or SAV8BS),
-        new("geonet", "Geonet", save => save is SAV4),
-        new("apricorns", "Apricorns", save => save is SAV4HGSS),
-        new("pokeathlon", "Pokéathlon", save => save is SAV4HGSS),
-        new("safariZone", "Safari Zone", save => save is SAV4HGSS),
-        new("battlePasses", "Battle Passes", save => save is SAV4BR),
-        new("gear", "Gear", save => save is SAV4BR),
-        new("downloads", "Downloaded Content", save => save is SAV5 or SAV4HGSS or SAV4Pt),
+        new("korean", "Korean Save Conversion", save => save is SAV4, (save, _) => new KoreanForm((SAV4)save)),
+        new("honeyTree", "Honey Tree", save => save is SAV4Sinnoh, (save, _) => new HoneyTreeForm((SAV4Sinnoh)save)),
+        new("underground", "Underground", save => save is SAV4Sinnoh or SAV8BS, (save, _) => new UndergroundForm((SAV4Sinnoh)save), save => save is SAV4Sinnoh),
+        new("geonet", "Geonet", save => save is SAV4, (save, _) => new GeonetForm((SAV4)save)),
+        new("apricorns", "Apricorns", save => save is SAV4HGSS, (save, _) => new ApricornForm((SAV4HGSS)save)),
+        new("pokeathlon", "Pokéathlon", save => save is SAV4HGSS, (save, _) => new PokeathlonForm((SAV4HGSS)save)),
+        new("safariZone", "Safari Zone", save => save is SAV4HGSS, (save, _) => new SafariForm((SAV4HGSS)save)),
+        new("battlePasses", "Battle Passes", save => save is SAV4BR, (save, _) => new BattlePassForm((SAV4BR)save)),
+        new("gear", "Gear", save => save is SAV4BR, (save, _) => new RevolutionGearForm((SAV4BR)save)),
+        new("downloads", "Downloaded Content", save => save is SAV5 or SAV4HGSS or SAV4Pt,
+            (save, _) => save is SAV5 ds ? new Downloads5Form(ds) : new BattleVideo4Form((SAV4)save)),
 
         // Generation 5
-        new("globalLink", "Pokémon Global Link", save => save is SAV5),
-        new("unityTower", "Unity Tower", save => save is SAV5),
-        new("joinAvenue", "Join Avenue", save => save is SAV5B2W2),
-        new("medals", "Medals", save => save is SAV5B2W2),
+        new("globalLink", "Pokémon Global Link", save => save is SAV5, (save, _) => new GlobalLinkForm((SAV5)save)),
+        new("unityTower", "Unity Tower", save => save is SAV5, (save, _) => new GeonetForm((SAV5)save)),
+        new("joinAvenue", "Join Avenue", save => save is SAV5B2W2, (save, _) => new JoinAvenueForm((SAV5B2W2)save)),
+        new("medals", "Medals", save => save is SAV5B2W2, (save, _) => new Medals5Form((SAV5B2W2)save)),
 
         // Generation 6
         new("pokeblocks", "Pokéblocks", save => save is SAV6AO),

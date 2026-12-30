@@ -23,6 +23,7 @@ import app.pkhexnative.core.openSaveEditor
 import app.pkhexnative.core.runSaveAction
 import app.pkhexnative.core.saveEditorPage
 import app.pkhexnative.core.setSaveField
+import app.pkhexnative.features.exchange.readColorPicture
 import app.pkhexnative.features.exchange.readPicture
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
@@ -180,10 +181,10 @@ class SaveEditorState internal constructor(
     fun import(action: FormAction, file: PlatformFile) = edit { save, view ->
         if (file.size() > MAX_BYTES) throw PkhexException("too_large", "${file.name} is too large.")
         val data = file.readBytes()
-        if (action.file == FormAction.PICTURE) {
-            core.importIntoEditor(save, view, action.id, readPicture(data))
-        } else {
-            core.importIntoEditor(save, view, action.id, file.name, data)
+        when (action.file) {
+            FormAction.PICTURE -> core.importIntoEditor(save, view, action.id, readPicture(data))
+            FormAction.COLOR_PICTURE -> core.importIntoEditor(save, view, action.id, readColorPicture(data))
+            else -> core.importIntoEditor(save, view, action.id, file.name, data)
         }
     }
 

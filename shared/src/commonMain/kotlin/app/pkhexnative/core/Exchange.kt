@@ -88,7 +88,16 @@ fun PkhexCore.importPicture(save: SaveInfo, name: String, picture: GreyPicture):
 }
 
 /** One byte of brightness for each pixel. */
-class GreyPicture(val width: Int, val height: Int, val pixels: ByteArray)
+class GreyPicture(override val width: Int, override val height: Int, override val pixels: ByteArray) : PixelPicture
+
+/** Four bytes for each pixel: blue, green, red and opacity. */
+class ColorPicture(override val width: Int, override val height: Int, override val pixels: ByteArray) : PixelPicture
+
+sealed interface PixelPicture {
+    val width: Int
+    val height: Int
+    val pixels: ByteArray
+}
 
 fun PkhexCore.clearImport(save: SaveInfo) {
     call<Done>("import.clear") { put(save) }

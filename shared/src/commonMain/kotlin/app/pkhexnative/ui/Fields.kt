@@ -16,6 +16,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -62,6 +63,7 @@ fun Field(field: FormField, state: FormState, modifier: Modifier = Modifier) {
         FormField.BOOL -> Toggle(field, state, modifier)
         FormField.CHOICE -> Choice(field, state, modifier)
         FormField.DATE -> Date(field, state, modifier)
+        FormField.PICTURE -> PictureField(field, state, modifier)
         else -> Info(field, modifier)
     }
 }
@@ -236,6 +238,7 @@ internal fun Cell(field: FormField, state: FormState, modifier: Modifier) = Colu
         FormField.INT, FormField.HEX, FormField.TEXT, FormField.TIME -> TextCell(field, state, spoken)
         FormField.CHOICE -> Choice(field, state, spoken, inTable = true)
         FormField.BOOL -> Checkbox(field.value?.booleanOrNull == true, { state.set(field, JsonPrimitive(it)) }, spoken, enabled = !field.disabled)
+        FormField.PAGE -> IconButton({ field.value?.contentOrNull?.let(state::showPage) }, enabled = !field.disabled) { Icon(Icons.Next, field.label) }
         else -> {
             val value = field.value?.contentOrNull.orEmpty()
             Text(value, spoken.semantics { stateDescription = value })

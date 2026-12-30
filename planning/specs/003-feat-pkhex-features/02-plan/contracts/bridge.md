@@ -81,7 +81,8 @@ In use since phase 2: `info`, `int`, `text`, `hex`, `bool`, `choice` and `date`.
 and labelled rows of fields, and read-only `text` lines. A field can carry `display`, `mark`, `disabled` and special
 `characters`; an action can carry `confirm`, the question to ask first. Since phase 5 also `time`
 (hours, minutes, seconds) and `page`, a link to the page in `value`. Links and table rows can have a `picture` such as
-`item/4`. Options that several fields share are in the page's `lists`, by the name in the field's `list`.
+`item/4`. Since phase 7 also `picture`: `value` is a PNG file as Base64, and unless the field is disabled, tapping the picture
+sets the field to the number of the pixel, counted line by line. Options that several fields share are in the page's `lists`, by the name in the field's `list`.
 
 ## Save editors
 `save.editors` returns `{"editors": [{"id", "title"}], "later": [titles]}`: what the app has for this save, and what only
@@ -90,7 +91,7 @@ PKHeX has. A save has at most one open editor. `form.open`, `page`, `set`, `acti
 for its list; `page.found` says how many entries match. A page that a link leads to has a `title` and a `parent`.
 
 An action with `file` set works with a file: `import` and `picture` go to `form.import` with a name, or a width, a height and
-one brightness byte per pixel. `export` and `play` go to `form.export`, which returns a blob with a `name`; `play` is a WAV.
+one brightness byte per pixel. `colorPicture` is the same with four bytes per pixel: blue, green, red and opacity. `export` and `play` go to `form.export`, which returns a blob with a `name`; `play` is a WAV.
 `commit` fails with `save_changed` if the save has changed since the editor was opened.
 
 A form edits a clone of the save. `commit` copies it back as one undo step; `cancel` drops it.

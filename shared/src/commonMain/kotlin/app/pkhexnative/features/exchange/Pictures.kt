@@ -1,6 +1,7 @@
 package app.pkhexnative.features.exchange
 
 import androidx.compose.ui.graphics.ImageBitmap
+import app.pkhexnative.core.ColorPicture
 import app.pkhexnative.core.GreyPicture
 import app.pkhexnative.core.PkhexException
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -13,13 +14,27 @@ internal fun isPicture(data: ByteArray): Boolean {
 }
 
 /** Reads a picture in shades of grey. Photos are made smaller, which is still sharp enough for a QR code. */
-internal fun readPicture(data: ByteArray): GreyPicture {
-    val picture = try {
-        data.decodeToImageBitmap()
-    } catch (e: Exception) {
-        throw PkhexException("bad_picture", "This picture could not be read. ${e.message.orEmpty()}")
+internal fun readPicture(data: ByteArray): GreyPicture = decode(data).toGrey()
+
+/** Reads a picture with its colours and in its own size, which has to fit exactly where it goes. */
+internal fun readColorPicture(data: ByteArray): ColorPicture {
+    val picture = decode(data)
+    val (width, height) = picture.width to picture.height
+    // Nothing in a game is as large, so do not even try.
+    if (width.toLong() * height > MAX_COLOR_PIXELS) throw PkhexException("too_large", "This picture is too large. It has $width × $height pixels.")
+    val colors = IntArray(width * height)
+    picture.readPixels(colors)
+    val bytes = ByteArray(colors.size * 4)
+    colors.forEachIndexed { i, argb ->
+        for (byte in 0 until 4) bytes[i * 4 + byte] = (argb shr 8 * byte).toByte()
     }
-    return picture.toGrey()
+    return ColorPicture(width, height, bytes)
+}
+
+private fun decode(data: ByteArray): ImageBitmap = try {
+    data.decodeToImageBitmap()
+} catch (e: Exception) {
+    throw PkhexException("bad_picture", "This picture could not be read. ${e.message.orEmpty()}")
 }
 
 internal fun ImageBitmap.toGrey(): GreyPicture {
@@ -48,3 +63,4 @@ private fun brightness(argb: Int): Int {
 }
 
 private const val MAX_SIDE = 2000
+private const val MAX_COLOR_PIXELS = 1_000_000L

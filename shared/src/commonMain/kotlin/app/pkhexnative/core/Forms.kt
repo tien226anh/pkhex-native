@@ -69,6 +69,9 @@ data class FormField(
 
         /** A link to the page whose id is the value. */
         const val PAGE = "page"
+
+        /** A PNG file as Base64. If the user may tap it, the new value is the number of the pixel, line by line. */
+        const val PICTURE = "picture"
     }
 }
 
@@ -89,8 +92,11 @@ data class FormAction(
         /** Needs a file from the user. */
         const val IMPORT = "import"
 
-        /** Needs a picture from the user. */
+        /** Needs a picture from the user, in shades of grey. */
         const val PICTURE = "picture"
+
+        /** Needs a picture from the user, with its colours. */
+        const val COLOR_PICTURE = "colorPicture"
 
         /** Makes a file. */
         const val EXPORT = "export"

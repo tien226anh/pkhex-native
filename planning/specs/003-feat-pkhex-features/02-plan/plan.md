@@ -1,6 +1,6 @@
 # Plan: 003-feat-pkhex-features
 
-- **Version:** 1.6
+- **Version:** 1.7
 - **Based on spec version:** 1.0
 
 ## Approach
@@ -106,3 +106,4 @@ Each phase is its own set of commits, so a phase can be reverted alone. Phase 0 
 | 1.4 | 2026-12-30 | minor | Importing always shows a list before anything changes; exported boxes are one .zip on phones and a .zip or a folder on desktop; encrypted Pokémon files can be imported but are exported decrypted; file names follow PKHeX's default pattern only; the native self-check covers importing, QR codes and archives | T031 to T036, bridge contract | n/a (minor) |
 | 1.5 | 2026-12-30 | minor | Save editors: one screen for all, which covers the rest of the app while open; list pages with search and a limit instead of paging; daycare details are an editor of their own; fields 'time' and 'page', file actions; form methods page, import and export | T037 to T043, bridge contract | n/a (minor) |
 | 1.6 | 2026-12-30 | minor | Editors for generations 1 to 3: event reset is part of the event flags editor; sample saves for Red and Emerald | T044 to T046 | n/a (minor) |
+| 1.7 | 2026-12-30 | minor | Editors for generations 4 and 5 and Battle Revolution: the form model gets pictures that can be tapped and pictures imported with their colours, for maps, drawings and C-Gear skins; Pokédex editors share a base with a page per species; sample saves for Platinum, HeartGold and SoulSilver, Black and Battle Revolution | T047 to T052, bridge contract | n/a (minor) |

@@ -64,15 +64,9 @@ internal static class FormMethods
     private static void Import(FormBuilder form, FormActionArgs args, byte[] data)
     {
         if (args is { Width: { } width, Height: { } height })
-        {
-            if (width <= 0 || height <= 0 || (long)width * height != data.Length)
-                throw new BridgeException("bad_request", "The size of the picture is wrong.");
             form.ImportPicture(args.Action, data, width, height);
-        }
         else
-        {
             form.Import(args.Action, args.Name ?? "", data);
-        }
     }
 
     private static SaveEditorList List(SaveArgs args)

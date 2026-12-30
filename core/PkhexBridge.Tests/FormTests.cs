@@ -133,7 +133,7 @@ public partial class FormTests
                     seen.Add(id);
                     var field = fields[id];
                     var kind = Text(field, "kind");
-                    if (kind is "info" or "page" || field.GetProperty("disabled").GetBoolean() || ViewOnly().IsMatch(id))
+                    if (kind is "info" or "page" or "picture" || field.GetProperty("disabled").GetBoolean() || ViewOnly().IsMatch(id))
                         continue;
                     var value = PokemonEditorTests.Different(save, field);
                     var result = TryPut(save, page, id, value);
@@ -201,8 +201,8 @@ public partial class FormTests
                         var id = Text(action, "id");
                         var file = action.TryGetProperty("file", out var kind) ? kind.GetString() : null;
                         // Garbage must be refused with an explanation.
-                        var method = file switch { null => "form.action", "import" or "picture" => "form.import", _ => "form.export" };
-                        object args = file == "picture" ? new { save, page, action = id, name = "x.png", width = 1, height = 1 } : new { save, page, action = id, name = "x" };
+                        var method = file switch { null => "form.action", "import" or "picture" or "colorPicture" => "form.import", _ => "form.export" };
+                        object args = file is "picture" or "colorPicture" ? new { save, page, action = id, name = "x.png", width = 1, height = 1 } : new { save, page, action = id, name = "x" };
                         var result = Call(method, Json(args), [1]);
                         if (result.TryGetProperty("error", out var error))
                             Assert.True(error.GetProperty("code").GetString() != "internal", $"{editor} {page} {id}: {error}");
@@ -255,12 +255,12 @@ public partial class FormTests
     [Fact]
     public void What_the_app_lacks_is_listed()
     {
-        var save = PokemonEditorTests.OpenBlank(SaveFileType.HGSS);
+        var save = PokemonEditorTests.OpenBlank(SaveFileType.XY);
         var list = Ok(Call("save.editors", Json(new { save })));
         var later = Items(list.GetProperty("later")).Select(title => title.GetString()).ToList();
-        Assert.Contains("Pokéathlon", later);
+        Assert.Contains("Berry Field", later);
         Assert.DoesNotContain("Box Layout", later); // the Boxes screen has it
-        Assert.Equal("unknown_editor", ErrorCode(TryOpenForm(save, "pokeathlon")));
+        Assert.Equal("unknown_editor", ErrorCode(TryOpenForm(save, "berryField")));
         Close(save);
     }
 

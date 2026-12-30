@@ -82,7 +82,7 @@ fun SaveEditorScreen(editor: SaveEditorPage, state: SaveEditorState, dialogs: Sy
 private class WithFiles(private val state: SaveEditorState, private val dialogs: SystemDialogs) : FormState by state {
     override fun run(action: FormAction) = when (action.file) {
         FormAction.IMPORT -> dialogs.chooseFile { state.import(action, it) }
-        FormAction.PICTURE -> dialogs.choosePicture { state.import(action, it) }
+        FormAction.PICTURE, FormAction.COLOR_PICTURE -> dialogs.choosePicture { state.import(action, it) }
         FormAction.EXPORT -> state.export(action, dialogs.saveFile)
         FormAction.PLAY -> state.play(action)
         else -> state.run(action)

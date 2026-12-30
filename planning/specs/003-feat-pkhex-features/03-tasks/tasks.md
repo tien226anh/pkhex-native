@@ -65,12 +65,12 @@ C# paths are under `core/PkhexBridge/`, Kotlin paths under `shared/src/commonMai
 - [x] T046 [P] (FR-013) Gen 3: Secret Base, Pokéblock case, Box RS wallpaper export.
 
 ## Phase 7: Gen 4-5 editors (US-006)
-- [ ] T047 [P] (FR-013) Gen 4: Pokédex, misc, Poffin case, Pokégear, Korean conversion.
-- [ ] T048 [P] (FR-013) Diamond, Pearl and Platinum: Underground, honey trees. HeartGold and SoulSilver: Apricorns, Safari Zone.
-- [ ] T049 [P] (FR-013) Pokéathlon, Geonet, DLC.
-- [ ] T050 [P] (FR-013) Battle Revolution: trainer, gear, battle passes.
-- [ ] T051 [P] (FR-013) Gen 5: Pokédex, misc, DLC, C-Gear skin.
-- [ ] T052 [P] (FR-013) Gen 5: Medals, Join Avenue, Global Link, Unity Tower.
+- [x] T047 [P] (FR-013) Gen 4: Pokédex, misc, Poffin case, Pokégear, Korean conversion.
+- [x] T048 [P] (FR-013) Diamond, Pearl and Platinum: Underground, honey trees. HeartGold and SoulSilver: Apricorns, Safari Zone.
+- [x] T049 [P] (FR-013) Pokéathlon, Geonet, DLC.
+- [x] T050 [P] (FR-013) Battle Revolution: trainer, gear, battle passes.
+- [x] T051 [P] (FR-013) Gen 5: Pokédex, misc, DLC, C-Gear skin.
+- [x] T052 [P] (FR-013) Gen 5: Medals, Join Avenue, Global Link, Unity Tower.
 
 ## Phase 8: Gen 6-7 editors (US-006)
 - [ ] T053 [P] (FR-013) Gen 6: trainer, both Pokédexes, Hall of Fame, box layout, Link.

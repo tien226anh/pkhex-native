@@ -71,15 +71,16 @@ class RealLibraryTest {
     /** Some editors use parts of .NET that only fail once they are compiled ahead of time. */
     @Test
     fun everyPageOfTheOldGamesOpens() {
-        for (file in listOf("red.sav", "ruby.sav", "emerald.sav")) {
+        for (file in listOf("red.sav", "ruby.sav", "emerald.sav", "platinum.sav", "soulsilver.sav", "black.sav", "black2.sav", "battle-revolution.bin")) {
             val opened = core.openSave(sample(file), "main")
             val save = opened.save ?: core.openSave(sample(file), "main", opened.question!!.options.first().id).save!!
             for (editor in core.saveEditors(save).editors) {
                 for (tab in core.openSaveEditor(save, editor.id).pages) {
-                    val fields = core.saveEditorPage(save, PageView(tab.id)).page.sections.flatMap { it.fields }
-                    fields.filter { it.kind == FormField.PAGE }.take(3).forEach { core.saveEditorPage(save, PageView(it.id)) }
+                    val fields = core.saveEditorPage(save, PageView(tab.id)).page.sections
+                        .flatMap { section -> section.fields + section.table?.rows.orEmpty().flatMap { it.cells.filterNotNull() } }
+                    fields.filter { it.kind == FormField.PAGE }.take(3).forEach { core.saveEditorPage(save, PageView(it.value!!.content)) }
                     if (file == "red.sav" && editor.id == "flags") assertTrue(fields.size >= 18, "Only ${fields.size} special encounters")
-                    if (tab.id == "records") assertTrue(fields.size > 45, "Only ${fields.size} records")
+                    if (editor.id == "misc" && tab.id == "records") assertTrue(fields.size > 45, "Only ${fields.size} records in $file")
                 }
             }
             core.closeSave(save)

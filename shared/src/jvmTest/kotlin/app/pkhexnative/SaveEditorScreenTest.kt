@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -24,19 +26,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.preview
 import io.github.vinceglb.filekit.PlatformFile
+import java.awt.image.BufferedImage
 import java.io.File
+import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -337,6 +343,66 @@ class SaveEditorScreenTest {
         click("Received")
         screenshot("received-desktop")
     }
+
+    @Test
+    fun tappingAPictureDrawsOnIt() = runComposeUiTest {
+        start(PHONE, "platinum.sav")
+        edit("Misc Edits")
+        click("Pokétch")
+        scrollTo("Dot Artist")
+        val before = field("dots")
+        onNodeWithContentDescription("Picture").performTouchInput { click(Offset(right - 2f, bottom - 2f)) }
+        settle()
+        assertNotEquals(before, field("dots"))
+        screenshot("dot-artist-phone")
+
+        // The same dot goes back to white after all four shades.
+        repeat(3) {
+            onNodeWithContentDescription("Picture").performTouchInput { click(Offset(right - 2f, bottom - 2f)) }
+            settle()
+        }
+        assertEquals(before, field("dots"))
+    }
+
+    @Test
+    fun objectsArePutOnAMap() = runComposeUiTest {
+        start(DESKTOP, "soulsilver.sav")
+        edit("Safari Zone")
+        state.forms.showPage("self:0")
+        settle()
+        onNodeWithContentDescription("Map").performTouchInput { click(center) }
+        settle()
+        assertNotNull(state.forms.current!!.page.sections.first { it.table != null }.table!!.rows.singleOrNull())
+        screenshot("safari-desktop")
+    }
+
+    @Test
+    fun aTableLinksToDetails() = runComposeUiTest {
+        start(PHONE, "soulsilver.sav")
+        edit("Pokédex")
+        settle()
+        screenshot("pokedex-links-phone")
+        onNodeWithContentDescription("More about Bulbasaur").performClick()
+        settle()
+        assertEquals("species:1", state.forms.current?.page?.id)
+        screenshot("pokedex-species-phone")
+    }
+
+    @Test
+    fun aSkinIsAPictureWithColours() = runComposeUiTest {
+        start(DESKTOP, "black.sav")
+        val picture = BufferedImage(256, 192, BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until 256) for (y in 0 until 192) picture.setRGB(x, y, if ((x / 16 + y / 16) % 2 == 0) 0xF80000 else 0x0000F8)
+        ImageIO.write(picture, "png", picked)
+        edit("Downloaded Content")
+        click("Import a picture")
+        waitFor("C-Gear skin")
+        screenshot("skin-desktop")
+        val shown = ImageIO.read(Base64.getDecoder().decode(field("skin")).inputStream())
+        assertEquals(listOf(0xFFFF0000.toInt(), 0xFF0000FF.toInt()), listOf(shown.getRGB(0, 0), shown.getRGB(16, 0)))
+    }
+
+    private fun field(id: String) = state.forms.current!!.page.sections.flatMap { it.fields }.first { it.id == id }.value!!.content
 
     @Test
     fun theOpenEditorIsInTheRecoveryCopy() = runComposeUiTest {

@@ -190,7 +190,7 @@
 
 ## 2026-12-30: Phase 6
 
-**Done:** T044 to T046, on branch `feat/safe-saving`. No editor of generations 1 to 3 is missing now, except the parts for Colosseum and XD that PKHeX does not have either.
+**Done:** T044 to T046, on branch `feat/safe-saving`, commit `84657c6`. No editor of generations 1 to 3 is missing now, except the parts for Colosseum and XD that PKHeX does not have either.
 
 **Evidence**
 - `mise run test`: 1024 C# and 85 Kotlin tests pass. `mise run build-desktop` and `build-android` pass. `mise run test-android` passes on an API 37 emulator.
@@ -217,3 +217,39 @@
 **Not tested:** saves from real games; anything on iOS.
 
 **Next:** phase 7.
+
+## 2026-12-30: Phase 7
+
+**Done:** T047 to T052, on branch `feat/safe-saving`. No editor of generations 4 and 5 or of Battle Revolution is missing now.
+
+**Evidence**
+- `mise run test`: 1048 C# and 89 Kotlin tests pass. `mise run build-desktop` and `build-android` pass. `mise run test-android` passes on an API 37 emulator.
+- AC-013: the generic tests cover all new editors for every save type. `Gen45FormTests` covers what they cannot see: neighbouring data, limits, encrypted parts after reading, C-Gear skins between both pairs of games, battle videos, Join Avenue shops, and the party and passes of Battle Revolution.
+- AC-015 for generations 4 and 5: compared by reading each editor's source in PKHeX.WinForms.
+- `everyPageOfTheOldGamesOpens` opens every tab of the editors for Platinum, SoulSilver, Black, Black 2 and Battle Revolution in the compiled library, and up to three pages that each one links to.
+- UI: `SaveEditorScreenTest` draws on the Dot Artist, puts an object on a Safari Zone map, opens a Pokédex page and imports a C-Gear skin from a picture. Screenshots of 27 pages at 390x760 were looked at. By hand on the emulator with the Platinum sample: drawing on the Dot Artist and applying it.
+
+**Details that differ from PKHeX (minor, plan 1.7)**
+- The form model has pictures that can be tapped, and pictures imported with their colours. The app needed code for both, so "without changes in Kotlin" holds again from now on.
+- Unity Tower and Geonet are one editor in generation 5. Pokédex, Medals and Entree Forest have a page for each entry.
+- A Battle Pass takes its Pokémon from the party or a box, by a list. A first empty place is the only one that can be filled, because the game expects no gaps.
+- Months and days of birth in Battle Revolution have at most three characters, which is what PKHeX.Core can store.
+
+**PKHeX 26.12.2 problems that the bridge avoids**
+- Pokédex: the version of the Pokédex in HeartGold and SoulSilver is never read or written. Lists of forms are written too short. In generation 5 the Korean language is never set, and the check for the shiny form shown is wrong.
+- Battle Castle: writing a rank clears the next one, and the last one clears a record.
+- Dot Artist: an imported picture is mixed with the old one.
+- Safari Zone: saving sorts the objects anew.
+- Battle Subway: two flags are mixed up. The last Funfest Mission is not unlocked with the others.
+- Join Avenue: the kind, level and variant of a shop are read differently than they are written.
+- Battle videos of generation 5: the teams are read from the place of the trainer names.
+- C-Gear: the number of squares is miscounted by one.
+- Battle Revolution: country and region are written into the Pokémon of the party. Adding a Pokémon to a Battle Pass fails.
+
+**Found by the new tests in our own code:** importing a battle video of generation 4 replaced the key by which the save finds it, so the video would have disappeared. Fixed before any release.
+
+**Also changed:** sample saves of generation 4 are recognised without asking, and the Entree Forest in those of generation 5 is empty. Titles of narrow columns get smaller instead of being cut off.
+
+**Not tested:** saves from real games; anything on iOS.
+
+**Next:** phase 8.

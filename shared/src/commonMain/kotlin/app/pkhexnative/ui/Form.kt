@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.pkhexnative.core.FormAction
 import app.pkhexnative.core.FormField
 import app.pkhexnative.core.FormOption
@@ -90,7 +92,15 @@ private fun LazyListScope.table(table: FormTable, key: String, state: FormState)
     item(key) {
         TableRow("", null, layout, Modifier.clearAndSetSemantics {}) {
             table.columns.forEachIndexed { column, title ->
-                Text(title, Modifier.weight(layout.columns[column]), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
+                val style = MaterialTheme.typography.labelSmall
+                Text(
+                    title,
+                    Modifier.weight(layout.columns[column]),
+                    style = style,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize), // rather than cut off
+                )
             }
         }
     }

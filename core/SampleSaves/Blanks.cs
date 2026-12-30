@@ -21,7 +21,9 @@ public static class Blanks
         SaveFileType.RS => Gen3(0),
         SaveFileType.FRLG => Gen3(1),
         SaveFileType.Emerald => Gen3(2),
-        SaveFileType.DP or SaveFileType.Pt or SaveFileType.HGSS => new byte[0x80000],
+        SaveFileType.DP => Gen4(SAV4DP.GeneralSize, data => new SAV4DP(data)),
+        SaveFileType.Pt => Gen4(SAV4Pt.GeneralSize, data => new SAV4Pt(data)),
+        SaveFileType.HGSS => Gen4(SAV4HGSS.GeneralSize, data => new SAV4HGSS(data)),
         SaveFileType.Bulk3 or SaveFileType.Bulk4 => new byte[SaveUtil.SIZE_G4BANK],
         SaveFileType.Colosseum => Colosseum(),
         SaveFileType.XD => XD(),
@@ -76,6 +78,24 @@ public static class Blanks
         return data;
     }
 
+    /// <summary>Two copies, of which each has its size and a mark at the end.</summary>
+    private static byte[] Gen4(int size, Func<byte[], SAV4> open)
+    {
+        var data = new byte[SaveUtil.SIZE_G4RAW];
+        foreach (var copy in (int[])[0, data.Length / 2])
+        {
+            var footer = data.AsSpan(copy + size - 0xC);
+            BinaryPrimitives.WriteInt32LittleEndian(footer, size);
+            BinaryPrimitives.WriteUInt32LittleEndian(footer[4..], SAV4.MAGIC_JAPAN_INTL);
+        }
+        var save = open(data);
+        save.OT = "Ash";
+        save.Magic = SAV4.MAGIC_JAPAN_INTL;
+        for (var box = 0; box < save.BoxCount; box++)
+            ((IBoxDetailName)save).SetBoxName(box, $"Box {box + 1}");
+        return save.Write().ToArray();
+    }
+
     private const uint TeamIndexes = 0x33F39467;
 
     /// <summary>The blocks of PKHeX's blank saves have no type, so they get one that fits their size.</summary>
@@ -114,20 +134,22 @@ public static class Blanks
         return data;
     }
 
-    /// <summary>Zeros would be decrypted to random Mystery Gifts.</summary>
+    /// <summary>Zeros would be decrypted to random Mystery Gifts, and to random Pokémon in the Entree Forest.</summary>
     private static byte[] Gen5(SaveFileType type)
     {
         var save = (SAV5)BlankSaveFile.Get(type, type == SaveFileType.BW ? GameVersion.B : GameVersion.B2, "Ash");
-        ClearGifts(save);
+        ClearEncrypted(save);
         return save.Write().ToArray();
     }
 
-    internal static void ClearGifts(SAV5 save)
+    internal static void ClearEncrypted(SAV5 save)
     {
         for (var i = 0; i < save.Mystery.GiftCountMax; i++)
             save.Mystery.SetMysteryGift(i, new PGF());
         save.Mystery.ClearReceivedFlags();
         save.Mystery.EndAccess();
+        save.EntreeForest.DeleteAll();
+        save.EntreeForest.EndAccess();
     }
 
     /// <summary>The party is a list of box slots, where 1001 means none.</summary>

@@ -71,7 +71,7 @@ fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, n
         put("name", name)
     }
 
-fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, picture: GreyPicture): SaveEditorPage =
+fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, picture: PixelPicture): SaveEditorPage =
     call("form.import", picture.pixels) {
         put(save)
         put(view)

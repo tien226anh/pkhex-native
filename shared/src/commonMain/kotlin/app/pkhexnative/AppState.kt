@@ -3,16 +3,15 @@ package app.pkhexnative
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.pkhexnative.core.BoxInfo
 import app.pkhexnative.core.CHOOSE_TYPE
 import app.pkhexnative.core.ExportedSave
+import app.pkhexnative.core.INTERNAL
 import app.pkhexnative.core.OpenQuestion
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
 import app.pkhexnative.core.SaveInfo
 import app.pkhexnative.core.SavePreview
 import app.pkhexnative.core.UNRECOGNIZED_SAVE
-import app.pkhexnative.core.box
 import app.pkhexnative.core.closeSave
 import app.pkhexnative.core.export
 import app.pkhexnative.core.isCandidate
@@ -22,6 +21,7 @@ import app.pkhexnative.core.preview
 import app.pkhexnative.core.redo
 import app.pkhexnative.core.selectSlot
 import app.pkhexnative.core.undo
+import app.pkhexnative.features.boxes.BoxState
 import app.pkhexnative.features.pokemon.EditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.exists
@@ -71,8 +71,6 @@ class AppState(
 ) {
     var save by mutableStateOf<SaveInfo?>(null)
         private set
-    var box by mutableStateOf<BoxInfo?>(null)
-        private set
     var loading by mutableStateOf(false)
         private set
     var prompt by mutableStateOf<Prompt?>(null)
@@ -81,6 +79,9 @@ class AppState(
         private set
     var search by mutableStateOf<Search?>(null)
         private set
+
+    /** The boxes, the party and the other places for Pokémon. */
+    val boxes = BoxState(this, core, scope, worker)
 
     /** The Pokémon being edited. */
     val editor = EditorState(this, core, worker)
@@ -106,7 +107,7 @@ class AppState(
             val text = if (current.dirty) {
                 "${current.name} has changes you have not exported. They will be lost."
             } else {
-                "The changes to ${editor.name} are not in the box yet. They will be lost."
+                "The changes to ${editor.name} are not in the ${editor.home} yet. They will be lost."
             }
             prompt = Prompt("Discard your changes?", text, accept, onAccept = action)
         } else {
@@ -144,8 +145,8 @@ class AppState(
             question = result.question?.let { asked -> Question(asked) { load(source, it, recovered) } }
             return@run
         }
-        val firstBox = try {
-            withContext(worker) { currentBox(opened) }
+        val contents = try {
+            withContext(worker) { boxes.read(opened) }
         } catch (e: PkhexException) {
             core.closeSave(opened)
             throw e
@@ -153,18 +154,13 @@ class AppState(
         save?.let(core::closeSave)
         editor.reset()
         save = opened
-        box = firstBox
+        boxes.reset(contents)
         file = source.takeUnless { recovered }
         closeSearch()
         updateRecovery()
     }
 
     // Editing
-
-    fun showBox(index: Int) = run {
-        val current = save ?: return@run
-        if (index in 0 until current.boxCount) box = withContext(worker) { core.box(current, index) }
-    }
 
     fun undo() = change(core::undo)
 
@@ -175,7 +171,9 @@ class AppState(
             val current = save ?: return@run
             val changed = withContext(worker) { core.selectSlot(current, slot) }
             editor.reset()
-            show(changed)
+            boxes.reset(withContext(worker) { boxes.read(changed) })
+            save = changed
+            updateRecovery()
         }
     }
 
@@ -189,10 +187,8 @@ class AppState(
     internal suspend fun show(changed: SaveInfo) {
         save = changed
         updateRecovery()
-        box = withContext(worker) { currentBox(changed) }
+        boxes.show(withContext(worker) { boxes.read(changed) })
     }
-
-    private fun currentBox(save: SaveInfo) = if (save.boxCount > 0) core.box(save, save.currentBox) else null
 
     // Exporting
 
@@ -205,13 +201,13 @@ class AppState(
         }
     }
 
-    /** An edited Pokémon that is not in the box would be missing from the file, so this asks about it. */
+    /** An edited Pokémon that is not in its slot would be missing from the file, so this asks about it. */
     private fun withEditedPokemon(action: () -> Unit) = run {
         if (editor.hasChanges) {
             prompt = Prompt(
                 title = "Include the changes to ${editor.name}?",
-                text = "They are not in the box yet.",
-                accept = "Save to box",
+                text = "They are not in the ${editor.home} yet.",
+                accept = "Save to ${editor.home}",
                 decline = "Leave out",
                 onDecline = action,
                 onAccept = {
@@ -332,7 +328,8 @@ class AppState(
 
     private fun showError(e: Throwable) {
         // Includes link errors from a missing native library, which should be shown too.
-        prompt = Prompt("Something went wrong", e.message ?: "Something went wrong while reading this file.")
+        val title = if (e is PkhexException && e.code != INTERNAL) "This is not possible" else "Something went wrong"
+        prompt = Prompt(title, e.message ?: "Something went wrong while reading this file.")
     }
 
     /** Runs actions one after another. */

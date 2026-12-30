@@ -4,16 +4,17 @@ using PKHeX.Core;
 namespace PkhexBridge;
 
 /// <summary><paramref name="Page"/> is the page to return, "main" by default.</summary>
-internal sealed record PokemonLoadArgs(int Save, int Box, int Slot, string? Page = null);
+internal sealed record PokemonLoadArgs(int Save, SlotRef At, string? Page = null);
 internal sealed record PokemonArgs(int Save, string? Page = null);
 internal sealed record PokemonSetArgs(int Save, string Page, string Field, JsonElement Value);
 internal sealed record PokemonActionArgs(int Save, string Page, string Action);
 
 /// <summary>The Pokémon in the editor. It is only in the save after pokemon.store.</summary>
+/// <param name="Place">What to call the slot.</param>
 /// <param name="IsNew">The slot is empty, so this is a new Pokémon.</param>
 /// <param name="Dirty">Whether there are changes that are not in the save.</param>
 internal sealed record PokemonState(
-    int Box, int Slot, bool IsNew, bool Dirty, int SpeciesId, string Species, string Nickname, int Level, bool Shiny, bool Egg,
+    SlotRef At, string Place, bool IsNew, bool Dirty, int SpeciesId, string Species, string Nickname, int Level, bool Shiny, bool Egg,
     bool Legal, IReadOnlyList<PageInfo> Pages, FormPage Page);
 
 /// <param name="Parent">The page that leads to this one, for pages that are not tabs.</param>
@@ -52,9 +53,10 @@ internal static class PokemonMethods
     private static PokemonState Load(PokemonLoadArgs args)
     {
         var session = Sessions.Get(args.Save);
-        SlotMethods.CheckSlot(session.Save, args.Box, args.Slot);
+        if (!SlotAccess.CanWrite(session.Save, args.At) && args.At.Area != SlotAccess.Box)
+            throw new BridgeException("slot_locked", "Pokémon cannot be edited here. Copy it to a box first.");
         session.Activate();
-        var editor = new PokemonEditor(session, args.Box, args.Slot);
+        var editor = new PokemonEditor(session, args.At);
         var state = editor.Describe(args.Page);
         session.Editor = editor;
         return state;

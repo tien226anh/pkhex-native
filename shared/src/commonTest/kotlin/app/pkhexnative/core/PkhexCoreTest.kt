@@ -22,9 +22,9 @@ class PkhexCoreTest {
 
     @Test
     fun sendsArguments() {
-        val bridge = FakeBridge("""{"ok":{"index":4,"name":"Box 5","slotCount":30,"pokemon":[]}}""")
+        val bridge = FakeBridge("""{"ok":{"index":4,"name":"Box 5","slots":[]}}""")
         PkhexCore(bridge).box(save, 4)
-        assertEquals("""slots.box {"save":3,"index":4}""", bridge.calls.single())
+        assertEquals("""slots.box {"save":3,"index":4,"peek":false}""", bridge.calls.single())
     }
 
     @Test

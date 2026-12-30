@@ -8,7 +8,11 @@ targets:
   PkhexNative:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: compose-resources
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.pkhexnative

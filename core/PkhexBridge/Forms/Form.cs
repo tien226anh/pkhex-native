@@ -82,10 +82,10 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
     public static FormField Info(string id, string label, string text) => new(id, label, "info", text);
 
     /// <summary>A number. Numbers outside the limits become the nearest limit, as in PKHeX.</summary>
-    public FormField Int(string id, string label, long value, long min, long max, Action<long> set, string? display = null, string? mark = null)
+    public FormField Int(string id, string label, long value, long min, long max, Action<long> set, string? display = null, string? mark = null, bool disabled = false)
     {
         _setters.Add(id, json => set(Math.Clamp(json.GetInt64(), min, max)));
-        return new FormField(id, label, "int", value, display, min, max, Mark: mark);
+        return new FormField(id, label, "int", value, display, min, max, Mark: mark, Disabled: disabled);
     }
 
     public FormField Text(string id, string label, string value, int maxLength, Action<string> set, IReadOnlyList<FormOption>? characters = null, string? mark = null)

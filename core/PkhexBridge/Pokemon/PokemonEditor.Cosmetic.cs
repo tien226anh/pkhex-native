@@ -21,8 +21,8 @@ internal sealed partial class PokemonEditor
         if (_pk is PB7 pb7)
         {
             form.Section("Partner",
-                form.Int("spirit", "Spirit", pb7.Spirit, 0, byte.MaxValue, value => pb7.Spirit = (byte)value),
-                form.Int("mood", "Mood", pb7.Mood, 0, byte.MaxValue, value => pb7.Mood = (byte)value),
+                form.Int("spirit", "Spirit", pb7.Spirit, 0, byte.MaxValue, value => pb7.Spirit = (byte)value, disabled: !pb7.IsStarter),
+                form.Int("mood", "Mood", pb7.Mood, 0, byte.MaxValue, value => pb7.Mood = (byte)value, disabled: !pb7.IsStarter),
                 form.Date("receivedDate", "Received on", pb7.ReceivedDate, date => pb7.ReceivedDate = date),
                 form.Int("receivedHour", "Hour", pb7.ReceivedHour, 0, 23, value => pb7.ReceivedHour = (byte)value),
                 form.Int("receivedMinute", "Minute", pb7.ReceivedMinute, 0, 59, value => pb7.ReceivedMinute = (byte)value),
@@ -90,7 +90,7 @@ internal sealed partial class PokemonEditor
             fields.Add(FormBuilder.Info("cp", "CP", $"{power.Stat_CP}"));
     }
 
-    private static void AddShinyLeaves(FormBuilder form, G4PKM pk)
+    private void AddShinyLeaves(FormBuilder form, G4PKM pk)
     {
         const int allLeaves = 0b1_1111, crown = 1 << 5;
         var section = form.Section("Shiny leaves");
@@ -100,6 +100,9 @@ internal sealed partial class PokemonEditor
             section.Fields.Add(form.Bool($"leaf{i}", $"Leaf {i + 1}", (pk.ShinyLeaf & leaf) != 0,
                 value => pk.ShinyLeaf = value ? pk.ShinyLeaf | leaf : pk.ShinyLeaf & ~(leaf | crown)));
         }
+        // Boxes do not keep this.
+        if (Save is SAV4HGSS && _at.Area == SlotAccess.Party)
+            form.Section("Walking with you", form.Int("mood", "Mood", pk.WalkingMood, sbyte.MinValue, sbyte.MaxValue, value => pk.WalkingMood = (sbyte)value));
         // The crown is made of the five leaves.
         section.Fields.Add(form.Bool("leafCrown", "Crown", (pk.ShinyLeaf & crown) != 0,
             value => pk.ShinyLeaf = value ? pk.ShinyLeaf | crown : pk.ShinyLeaf & ~crown, disabled: (pk.ShinyLeaf & allLeaves) != allLeaves));

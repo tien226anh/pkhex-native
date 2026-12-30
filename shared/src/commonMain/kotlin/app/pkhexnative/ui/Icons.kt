@@ -27,6 +27,24 @@ object Icons {
 
     val Redo = icon("Redo") { turningArrow(mirrored = true) }
 
+    val More = icon("More") { for (y in listOf(4.5f, 10.5f, 16.5f)) rectangle(10.5f, y, 3f, 3f) }
+
+    /** A triangle with an exclamation mark cut out. */
+    val Warning = icon("Warning") {
+        moveTo(12f, 2f)
+        lineTo(23f, 21.5f)
+        lineTo(1f, 21.5f)
+        close()
+        // Drawn the other way round, so these are holes.
+        for ((top, bottom) in listOf(9f to 15f, 16.5f to 19f)) {
+            moveTo(10.8f, top)
+            lineTo(10.8f, bottom)
+            lineTo(13.2f, bottom)
+            lineTo(13.2f, top)
+            close()
+        }
+    }
+
     /** An arrow head pointing left, and a line that turns back below it. */
     private fun PathBuilder.turningArrow(mirrored: Boolean) {
         fun x(value: Float) = if (mirrored) 24f - value else value

@@ -25,8 +25,9 @@ public static class Blanks
         SaveFileType.Bulk3 or SaveFileType.Bulk4 => new byte[SaveUtil.SIZE_G4BANK],
         SaveFileType.Colosseum => Colosseum(),
         SaveFileType.XD => XD(),
-        SaveFileType.RSBox => new byte[SaveUtil.SIZE_G3BOX],
+        SaveFileType.RSBox => RSBox(),
         SaveFileType.BattleRevolution => BattleRevolution(),
+        SaveFileType.LGPE => LetsGo(),
         SaveFileType.SWSH => Blocks(new SAV8SWSH().AllBlocks),
         SaveFileType.LA => Blocks(new SAV8LA { LastSaved = { Timestamp = Saved } }.AllBlocks),
         SaveFileType.SV => Blocks(new SAV9SV { LastSaved = { Timestamp = Saved } }.AllBlocks),
@@ -72,12 +73,16 @@ public static class Blanks
         return data;
     }
 
+    private const uint TeamIndexes = 0x33F39467;
+
     /// <summary>The blocks of PKHeX's blank saves have no type, so they get one that fits their size.</summary>
     private static byte[] Blocks(IEnumerable<SCBlock> blocks)
     {
         var create = typeof(SCBlock).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, [typeof(uint), typeof(SCTypeCode), typeof(Memory<byte>)])!;
         return SwishCrypto.Encrypt([.. blocks.Select(block =>
         {
+            if (block.Key == TeamIndexes)
+                block.Raw.Span.Fill(0xFF); // no Pokémon in any battle team
             var type = block.Raw.Length switch
             {
                 0 => SCTypeCode.Bool1,
@@ -91,6 +96,29 @@ public static class Blanks
             };
             return (SCBlock)create.Invoke([block.Key, type, block.Raw]);
         })]);
+    }
+
+    /// <summary>Two copies of 23 numbered blocks, and 12 more without a copy.</summary>
+    private static byte[] RSBox()
+    {
+        var data = new byte[SaveUtil.SIZE_G3BOX];
+        for (var block = 0; block < 58; block++)
+        {
+            var header = data.AsSpan(0x2000 * (block + 1));
+            BinaryPrimitives.WriteInt32BigEndian(header[4..], block < 46 ? block % 23 : block - 46);
+            BinaryPrimitives.WriteInt32BigEndian(header[8..], block < 23 ? 2 : 1);
+        }
+        return data;
+    }
+
+    /// <summary>The party is a list of box slots, where 1001 means none.</summary>
+    private static byte[] LetsGo()
+    {
+        var data = FromPkhex(SaveFileType.LGPE);
+        var list = new SAV7b(data).Storage.Data;
+        for (var i = 0; i < 7; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(list[(2 * i)..], 1001);
+        return data;
     }
 
     /// <summary>Four empty lists: Miis, trainers, Pokémon and the end marker.</summary>

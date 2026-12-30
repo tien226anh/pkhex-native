@@ -20,21 +20,27 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
     check(take(call("core.echo", bytes)).contentEquals(bytes)) { "Binary data was changed on the way." }
 
     val save = checkNotNull(openSave(sampleSave, "main").save) { "The sample was not recognised." }
-    val pokemon = box(save, 0).pokemon
+    val pokemon = pokemon(save)
     check(pokemon.map { it.legal } == listOf(true, false)) { "The sample's legality results are wrong." }
 
     check(export(save, "main").data.contentEquals(sampleSave)) { "Exporting an unchanged save changed it." }
-    val changed = deletePokemon(save, 0, 1)
-    check(changed.dirty && box(changed, 0).pokemon.size == 1) { "Deleting did not work." }
+    val changed = deletePokemon(save, SlotRef.box(0, 1))
+    check(changed.dirty && pokemon(changed).size == 1) { "Deleting did not work." }
     check(!undo(changed).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the save." }
 
     // PKHeX finds ribbons through reflection.
-    val ribbons = loadPokemon(save, 0, 1, "ribbons").page.sections.sumOf { it.fields.size }
+    val ribbons = loadPokemon(save, SlotRef.box(0, 1), "ribbons").page.sections.sumOf { it.fields.size }
     check(ribbons > 50) { "Only $ribbons ribbons were found." }
     setField(save, "main", "nickname", JsonPrimitive("Bolt"))
     val stored = storePokemon(save, "main").save
-    check(box(stored, 0).pokemon[1].nickname == "Bolt") { "Editing did not work." }
+    check(pokemon(stored)[1].nickname == "Bolt") { "Editing did not work." }
     check(!undo(stored).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the Pokémon." }
+
+    val moved = movePokemon(save, SlotRef.box(0, 1), SlotRef.box(2, 3))
+    check(moved.at == SlotRef.box(2, 3) && box(moved.save, 2).slots[3].pokemon?.nickname == "Sparky") { "Moving did not work." }
+    check(runBoxTool(save, "SortSpecies", box = 0, reverse = false).count == 1) { "Sorting did not work." }
     closeSave(save)
     return "PKHeX ${check.pkhexVersion}, ${save.game} read"
 }
+
+private fun PkhexCore.pokemon(save: SaveInfo) = box(save, 0).slots.mapNotNull { it.pokemon }

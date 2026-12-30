@@ -11,7 +11,6 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 fun sample(name: String) = File(System.getProperty("samples"), name).readBytes()
@@ -33,13 +32,13 @@ class RealLibraryTest {
             assertEquals("Ash", save.trainerName)
             assertEquals(boxes, save.boxCount)
 
-            val (first, pikachu) = core.box(save, 0).pokemon
-            assertTrue(first.legal)
+            val (first, pikachu) = core.box(save, 0).slots.mapNotNull { it.pokemon }
+            assertEquals(true, first.legal)
             assertEquals("Pikachu", pikachu.species)
             assertEquals("Sparky", pikachu.nickname)
             assertEquals(50, pikachu.level)
             assertTrue(pikachu.shiny)
-            assertFalse(pikachu.legal)
+            assertEquals(false, pikachu.legal)
             core.closeSave(save)
             assertEquals("invalid_save", assertFailsWith<PkhexException> { core.box(save, 0) }.code)
         }

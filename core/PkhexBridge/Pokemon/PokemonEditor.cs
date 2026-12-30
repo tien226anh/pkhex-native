@@ -9,8 +9,7 @@ namespace PkhexBridge;
 internal sealed partial class PokemonEditor
 {
     private readonly Session _session;
-    private readonly int _box;
-    private readonly int _slot;
+    private SlotRef _at;
     private bool _isNew;
     private byte[] _stored;
     private PKM _pk;
@@ -29,10 +28,10 @@ internal sealed partial class PokemonEditor
 
     private void Forget() => (_legality, _suggestedMoves, _suggestedRelearnMoves, _suggestedBall) = (null, null, null, null);
 
-    public PokemonEditor(Session session, int box, int slot)
+    public PokemonEditor(Session session, SlotRef at)
     {
-        (_session, _box, _slot) = (session, box, slot);
-        _pk = session.Save.GetBoxSlotAtIndex(box, slot).Clone();
+        (_session, _at) = (session, at);
+        _pk = SlotAccess.Read(session.Save, at).Clone();
         _isNew = _pk.Species == 0;
         if (_isNew)
         {
@@ -56,7 +55,7 @@ internal sealed partial class PokemonEditor
     private SaveFile Save => _session.Save;
     private Lists Lists => _session.Lists;
     private byte Format => _pk.Format;
-    private LegalityAnalysis Legality => _legality ??= new LegalityAnalysis(_pk, Save.Personal);
+    private LegalityAnalysis Legality => _legality ??= new LegalityAnalysis(_pk, Save.Personal, SlotAccess.GetStorageType(Save, _at));
 
     public bool Dirty => !GetContent().AsSpan().SequenceEqual(_stored);
 
@@ -136,8 +135,7 @@ internal sealed partial class PokemonEditor
         var pages = GetPages();
         if (!pages.Exists(info => info.Id == page))
             page = "main";
-        var species = _pk.Species < GameInfo.Strings.Species.Count ? GameInfo.Strings.Species[_pk.Species] : $"#{_pk.Species}";
-        return new PokemonState(_box, _slot, _isNew, Dirty, _pk.Species, species, _pk.Nickname, _pk.CurrentLevel, _pk.IsShiny, _pk.IsEgg,
+        return new PokemonState(_at, SlotAccess.Describe(_at), _isNew, Dirty, _pk.Species, SlotMethods.GetSpeciesName(_pk), _pk.Nickname, _pk.CurrentLevel, _pk.IsShiny, _pk.IsEgg,
             Legality.Valid, pages, Create(page).Build(page));
     }
 
@@ -225,10 +223,18 @@ internal sealed partial class PokemonEditor
         if (!Dirty && !_isNew)
             return;
         var pk = Finish();
-        _session.History.Edit(_box, save => WriteTo(save, pk));
-        _session.Box = _box;
+        int? box = _at.Area == SlotAccess.Box ? _at.Group : null;
+        var at = _at;
+        PKM? stored = null;
+        _session.History.Edit(box, save =>
+        {
+            at = WriteTo(save, pk);
+            stored = SlotAccess.Read(save, at);
+        });
+        _at = SlotAccess.Find(Save, at, stored!);
+        _session.Box = box is null ? _session.Box : _at.Group;
         // PKHeX may adapt the Pokémon to the save, so show what is really there.
-        _pk = _session.Save.GetBoxSlotAtIndex(_box, _slot).Clone();
+        _pk = SlotAccess.Read(Save, _at).Clone();
         (_stored, _isNew) = (GetContent(), false);
         Forget();
         _trainerChanged = _handlerChanged = false;
@@ -249,7 +255,7 @@ internal sealed partial class PokemonEditor
         }
     }
 
-    private void WriteTo(SaveFile save, PKM pk)
+    private SlotRef WriteTo(SaveFile save, PKM pk)
     {
         // By default PKHeX makes the trainer of the save the latest one, as if the Pokémon had just been traded.
         // For one that is already here, that would undo what was edited.
@@ -257,11 +263,11 @@ internal sealed partial class PokemonEditor
         if (Format < 6 || (_trainerChanged && !_handlerChanged))
             flags |= EntityImportFlags.Adapt;
         var stored = pk.Clone();
-        SlotMethods.Write(save, _box, _slot, stored, EntityImportSettings.FromFlags(flags));
+        var at = SlotAccess.Write(save, _at, stored, EntityImportSettings.FromFlags(flags));
 
         // It also heals the Pokémon, like the games do, but these can be edited too.
         (stored.Move1_PP, stored.Move2_PP, stored.Move3_PP, stored.Move4_PP) = (pk.Move1_PP, pk.Move2_PP, pk.Move3_PP, pk.Move4_PP);
         stored.Status_Condition = pk.Status_Condition;
-        SlotMethods.Write(save, _box, _slot, stored, EntityImportSettings.FromFlags(EntityImportFlags.Checksum));
+        return SlotAccess.Write(save, at, stored, EntityImportSettings.FromFlags(EntityImportFlags.Checksum));
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
+import app.pkhexnative.core.SlotRef
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -124,7 +125,7 @@ class AppContentTest {
         pick(sample("brilliant-diamond.bin"))
         waitFor("Sparky")
         screenshot("narrow")
-        assertFits("Lv. 50 · Illegal")
+        assertFits("Lv. 50")
         assertFits("Brilliant Diamond")
 
         onNodeWithContentDescription("Sparky", substring = true).performClick()
@@ -141,7 +142,10 @@ class AppContentTest {
         start(PHONE)
         for (file in listOf("black2.sav", "brilliant-diamond.bin")) {
             pick(sample(file))
-            if (file != "black2.sav") onNodeWithText("Boxes").performClick()
+            if (file != "black2.sav") {
+                onNodeWithText("Boxes").performClick()
+                waitFor("Brilliant Diamond")
+            }
             waitFor("Sparky")
             onNodeWithContentDescription("Sparky", substring = true).performClick()
             waitFor("Save to box")
@@ -171,7 +175,7 @@ class AppContentTest {
         waitFor("Box 1, slot 2 · Edited")
         onNodeWithText("Save to box").performClick()
         waitUntil(timeoutMillis = 30_000) { state.save!!.dirty && !state.loading }
-        assertEquals("Bolt", state.box!!.pokemon[1].nickname)
+        assertEquals("Bolt", state.pokemon[1].nickname)
 
         // A long list can be searched.
         onNodeWithText("Species").performClick()
@@ -209,7 +213,7 @@ class AppContentTest {
         start(PHONE)
         pick(sample("brilliant-diamond.bin"))
         waitFor("Sparky")
-        state.editor.open(0, state.box!!.pokemon[0].slot)
+        state.editor.open(SlotRef.box(0, 0))
         waitFor("Save to box")
         state.editor.showPage("moves")
         waitFor("Restore PP")
@@ -229,10 +233,10 @@ class AppContentTest {
         start(PHONE)
         pick(sample("black2.sav"))
         waitFor("Sparky")
-        onNodeWithContentDescription("Empty slot 4").performClick()
+        onNodeWithContentDescription("Slot 4: empty").performClick()
         waitFor("Box 1, slot 4 · New")
         onNodeWithText("Save to box").performClick()
-        waitUntil(timeoutMillis = 30_000) { state.box!!.pokemon.size == 3 }
+        waitUntil(timeoutMillis = 30_000) { state.pokemon.size == 3 }
         waitForIdle()
         onNodeWithText("Box 1, slot 4").assertIsDisplayed()
     }
@@ -254,7 +258,7 @@ class AppContentTest {
         start()
         pick(sample("black2.sav"))
         waitFor("Sparky")
-        onNodeWithContentDescription("Sparky, Pikachu, level 50, shiny, illegal").assertIsDisplayed()
+        onNodeWithContentDescription("Slot 2: Sparky, Pikachu, level 50, shiny, illegal").assertIsDisplayed()
     }
 
     @Test

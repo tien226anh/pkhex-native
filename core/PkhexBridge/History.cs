@@ -30,16 +30,55 @@ internal sealed class History(SaveFile save, int size, bool unsaved = false)
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
-    public void Edit(int? box, Action<SaveFile> edit)
+    public void Edit(int? box, Action<SaveFile> edit) => TryEdit(box, save =>
+    {
+        edit(save);
+        return true;
+    });
+
+    /// <param name="edit">Returns whether it changed anything. If not, there is nothing to undo.</param>
+    public bool TryEdit(int? box, Func<SaveFile, bool> edit)
     {
         var copy = Copy(Save);
-        edit(copy);
+        if (!edit(copy))
+            return false;
         _undo.Add(new State(Save, Version, box));
         if (_undo.Count > _limit)
             _undo.RemoveAt(0);
         _redo.Clear();
-        Save = copy;
+        Save = Settle(copy);
         Version = ++_lastVersion;
+        return true;
+    }
+
+    /// <summary>
+    /// Some games store boxes without gaps, so Pokémon move forward when the save is written. That has to happen now:
+    /// otherwise the app would show slots that the next edit no longer finds.
+    /// </summary>
+    private static SaveFile Settle(SaveFile save)
+    {
+        if (save is IStorageCleanup storage)
+            storage.FixStoragePreWrite();
+        if (save is SAV1 { BoxesInitialized: false } rby)
+            Settle(rby);
+        return Copy(save);
+    }
+
+    /// <summary>
+    /// Until the player changes boxes for the first time, this game only uses the current one. PKHeX 26.12.2 makes
+    /// two mistakes then: it only sees Pokémon in the first slot of other boxes and drops the rest, and it does not
+    /// write the current box when that is empty, so the last Pokémon comes back.
+    /// </summary>
+    private static void Settle(SAV1 save)
+    {
+        if (Enumerable.Range(0, save.BoxCount).Any(box => box != save.CurrentBox && !IsEmpty(box)))
+            save.BoxesInitialized = true;
+        if (!IsEmpty(save.CurrentBox))
+            return;
+        var list = save.Data[(save.Japanese ? SAV1Offsets.JPN : SAV1Offsets.INT).CurrentBox..];
+        (list[0], list[1]) = (0, 0xFF); // no Pokémon
+
+        bool IsEmpty(int box) => save.GetBoxData(box).All(pk => pk.Species == 0);
     }
 
     /// <summary>Returns the box that changed, if there was something to undo and it was in a box.</summary>

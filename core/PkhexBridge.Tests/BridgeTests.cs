@@ -28,20 +28,20 @@ public class BridgeTests
         var save = Open(Samples.Create(version));
         var box = Ok(Box(save, 0));
         Assert.NotEqual("", box.GetProperty("name").GetString());
-        Assert.Equal(30, box.GetProperty("slotCount").GetInt32());
+        Assert.Equal(30, box.GetProperty("slots").GetArrayLength());
 
-        var pokemon = box.GetProperty("pokemon").EnumerateArray().ToArray();
+        var pokemon = Pokemon(box);
         Assert.Equal(2, pokemon.Length);
         Assert.True(pokemon[0].GetProperty("legal").GetBoolean());
 
         var pikachu = pokemon[1];
-        Assert.Equal(1, pikachu.GetProperty("slot").GetInt32());
+        Assert.Equal(pikachu.ToString(), box.GetProperty("slots")[1].GetProperty("pokemon").ToString());
         Assert.Equal("Pikachu", pikachu.GetProperty("species").GetString());
         Assert.Equal("Sparky", pikachu.GetProperty("nickname").GetString());
         Assert.Equal(50, pikachu.GetProperty("level").GetInt32());
         Assert.True(pikachu.GetProperty("shiny").GetBoolean());
         Assert.False(pikachu.GetProperty("legal").GetBoolean());
-        Assert.NotEqual("", pikachu.GetProperty("legalityReport").GetString());
+        Assert.Equal("25s", pikachu.GetProperty("sprite").GetString());
         Close(save);
     }
 

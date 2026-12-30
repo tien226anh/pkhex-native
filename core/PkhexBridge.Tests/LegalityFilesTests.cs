@@ -8,8 +8,10 @@ using static Bridge;
 /// <summary>Compares the editor with what PKHeX's own test files say. `mise run test-data` downloads them.</summary>
 public class LegalityFilesTests(ITestOutputHelper output)
 {
-    private static string Folder([CallerFilePath] string path = "") =>
-        Path.Combine(Path.GetDirectoryName(path)!, "../out/pkhex/Tests/PKHeX.Core.Tests/Legality");
+    /// <summary>What the download tasks put in core/out.</summary>
+    internal static string Download(string name, [CallerFilePath] string path = "") => Path.Combine(Path.GetDirectoryName(path)!, "../out", name);
+
+    private static string Folder() => Download("pkhex/Tests/PKHeX.Core.Tests/Legality");
 
     /// <summary>A save for each format.</summary>
     private static readonly Dictionary<Type, SaveFileType> Types = new()
@@ -48,9 +50,9 @@ public class LegalityFilesTests(ITestOutputHelper output)
             target.SetBoxSlotAtIndex(pk, 0, 0, EntityImportSettings.Verbatim);
             var state = Load(save, 0, "legality");
             var report = state.GetProperty("page").GetProperty("sections")[0].GetProperty("text").EnumerateArray().Select(line => line.GetString()!).ToList();
-            // The Pokémon in these files were in saves of other trainers.
+            // The Pokémon in these files were in saves of other trainers, and some of them in the party, where PP can be lower.
             if (legal)
-                report.RemoveAll(line => line.StartsWith("Invalid: Handling trainer does not match") || line.StartsWith("Invalid: Invalid Current handler value"));
+                report.RemoveAll(line => line.StartsWith("Invalid: Handling trainer does not match") || line.StartsWith("Invalid: Invalid Current handler value") || line.Contains("PP is below the amount expected"));
             if (report.Exists(line => line.StartsWith("Invalid")) == legal)
                 problems.Add($"{Path.GetRelativePath(path, file)}: {string.Join(' ', report)}");
             Close(save);

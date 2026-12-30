@@ -93,10 +93,8 @@ private fun OpenSave(state: AppState, onOpen: () -> Unit, onExport: (String) -> 
         Column(modifier) {
             SaveHeader(save, enabled = !state.loading, state::undo, state::redo, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp))
             when (destination) {
-                Destination.Boxes -> BoxScreen(
-                    state.box, save.boxCount, enabled = !state.loading, state::showBox, state.editor::open, Modifier.weight(1f),
-                    selected = pokemon?.takeIf { wide && it.box == state.box?.index }?.slot,
-                )
+                Destination.Boxes ->
+                    BoxScreen(state.boxes, save.boxCount, enabled = !state.loading, pokemon?.at.takeIf { wide }, Modifier.weight(1f))
                 Destination.Save -> {
                     val overwrite = { state.overwrite() }.takeIf { state.canOverwrite }
                     val actions = SaveActions({ state.export(onExport) }, overwrite, onOpen, onFind, state::selectSlot)

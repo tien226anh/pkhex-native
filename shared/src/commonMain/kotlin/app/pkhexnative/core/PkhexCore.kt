@@ -9,6 +9,9 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.serializer
 
+/** A [PkhexException] code: a mistake in the app or in PKHeX, rather than something the user can change. */
+const val INTERNAL = "internal"
+
 class PkhexException(val code: String, message: String) : Exception(message)
 
 /**
@@ -25,12 +28,12 @@ class PkhexCore(private val bridge: NativeBridge) {
     fun <T : Any> call(type: KSerializer<T>, method: String, data: ByteArray, args: JsonObject): T {
         val result = format.decodeFromString(Result.serializer(type), bridge.call(method, args.toString(), data))
         result.error?.let { throw PkhexException(it.code, it.message) }
-        return result.ok ?: throw PkhexException("internal", "The PKHeX core returned an empty result.")
+        return result.ok ?: throw PkhexException(INTERNAL, "The PKHeX core returned an empty result.")
     }
 
     /** Collects the binary part of a result. This works once per result. */
     fun take(blob: Blob): ByteArray = bridge.takeBlob(blob.blob, blob.length)
-        ?: throw PkhexException("internal", "The PKHeX core did not return the data it announced.")
+        ?: throw PkhexException(INTERNAL, "The PKHeX core did not return the data it announced.")
 
     @Serializable
     private class Result<T>(val ok: T? = null, val error: Error? = null)

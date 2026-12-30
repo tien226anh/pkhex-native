@@ -12,6 +12,11 @@ fi
 gradle -Pios=true :core:iosFramework :shared:assembleSharedReleaseXCFramework
 
 cd iosApp
+# Compose looks for its resources here, because a static framework cannot bring its own.
+resources=compose-resources/composeResources/app.pkhexnative.resources
+rm -rf compose-resources
+mkdir -p "$resources"
+if [ -d ../core/out/sprites/files ]; then cp -R ../core/out/sprites/files "$resources/"; fi
 xcodegen generate
 rm -rf build
 build() {

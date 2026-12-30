@@ -175,8 +175,8 @@ internal sealed partial class PokemonEditor
             form.Section("", [.. fields]);
     }
 
-    /// <summary>Most boxes have no room for a status condition.</summary>
-    private bool KeepsStatus => _pk is PK1 || (Save.SIZE_BOXSLOT >= _pk.SIZE_PARTY && _pk is not (CK3 or XK3 or SK2 or RK4));
+    /// <summary>Most boxes have no room for a status condition, and PKHeX does not know where some games store it.</summary>
+    private bool KeepsStatus => _pk is not (CK3 or XK3 or SK2 or RK4) && (_pk is PK1 || _at.Area == SlotAccess.Party || (Save.SIZE_BOXSLOT >= _pk.SIZE_PARTY && _pk is not PK2));
 
     private void AddStatus(FormBuilder form)
     {

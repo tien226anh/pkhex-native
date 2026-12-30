@@ -13,6 +13,7 @@ import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
 import app.pkhexnative.core.PokemonState
 import app.pkhexnative.core.SaveInfo
+import app.pkhexnative.core.SlotRef
 import app.pkhexnative.core.closePokemon
 import app.pkhexnative.core.deletePokemon
 import app.pkhexnative.core.legalMoves
@@ -29,7 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The Pokémon being edited. Its changes reach the save when the user puts it in the box. */
+/** The Pokémon being edited. Its changes reach the save when the user puts it back in its slot. */
 class EditorState internal constructor(
     private val app: AppState,
     private val core: PkhexCore,
@@ -46,17 +47,20 @@ class EditorState internal constructor(
     private val lists = mutableStateMapOf<String, List<FormOption>>()
     private var legalMoves by mutableStateOf<Set<Int>?>(null)
 
-    /** Whether there is anything to lose that is not in the box. */
+    /** Whether there is anything to lose that is not in the slot. */
     val hasChanges get() = pokemon?.dirty == true || typed.isNotEmpty()
 
-    val name get() = pokemon?.let { if (it.egg) "Egg" else it.nickname.ifEmpty { it.species } }.orEmpty()
+    val name get() = pokemon?.let { if (it.egg) "Egg" else it.nickname.ifBlank { it.species } }.orEmpty()
+
+    /** Where the Pokémon belongs, for texts. */
+    val home get() = if (pokemon?.at?.area == SlotRef.PARTY) "party" else "box"
 
     // Opening and closing
 
-    fun open(box: Int, slot: Int) {
-        if (pokemon?.let { it.box == box && it.slot == slot } == true) return
+    fun open(at: SlotRef) {
+        if (pokemon?.at == at) return
         ifChangesMayBeLost("Discard and open") {
-            edit { save, _ -> core.loadPokemon(save, box, slot) }
+            edit { save, _ -> core.loadPokemon(save, at) }
         }
     }
 
@@ -71,7 +75,7 @@ class EditorState internal constructor(
 
     fun ifChangesMayBeLost(accept: String, action: () -> Unit) = app.run {
         if (hasChanges) {
-            app.ask(Prompt("Discard the changes to $name?", "They are not in the box yet, so they will be lost.", accept, onAccept = {
+            app.ask(Prompt("Discard the changes to $name?", "They are not in the $home yet, so they will be lost.", accept, onAccept = {
                 typed.clear()
                 action()
             }))
@@ -95,9 +99,15 @@ class EditorState internal constructor(
 
     /** Shows what is in the slot after the save changed in another way. Unfinished edits stay. */
     internal suspend fun refresh(save: SaveInfo) {
+        if (!hasChanges) reload(save)
+    }
+
+    /** Shows what is in a slot now. This drops unfinished edits. */
+    internal suspend fun reload(save: SaveInfo, at: SlotRef? = pokemon?.at) {
         val current = pokemon ?: return
-        if (hasChanges) return
-        val now = withContext(worker) { core.loadPokemon(save, current.box, current.slot, current.page.id) }
+        val now = withContext(worker) { core.loadPokemon(save, at ?: current.at, current.page.id) }
+        typed.clear()
+        problems.clear()
         if (now.isNew && !current.isNew) {
             withContext(worker) { core.closePokemon(save) }
             clear()
@@ -125,7 +135,7 @@ class EditorState internal constructor(
             app.run {
                 val save = app.save ?: return@run
                 val changed = withContext(worker) {
-                    core.deletePokemon(save, current.box, current.slot).also { core.closePokemon(it) }
+                    core.deletePokemon(save, current.at).also { core.closePokemon(it) }
                 }
                 clear()
                 app.show(changed)

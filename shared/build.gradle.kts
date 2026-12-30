@@ -23,6 +23,7 @@ kotlin {
             }
         }
         minSdk = libs.versions.android.minSdk.get().toInt()
+        androidResources.enable = true // for the pictures
     }
 
     if (ios) {
@@ -50,6 +51,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
+            implementation(libs.compose.resources)
             implementation(libs.navigationevent)
             implementation(libs.coroutines.core)
             implementation(libs.serialization.json)
@@ -81,6 +83,14 @@ kotlin {
             implementation(libs.compose.uiTest)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "app.pkhexnative.resources"
+    generateResClass = always
+    // `mise run sprites` downloads the pictures. Without them the app shows text.
+    val sprites = coreOut.dir("sprites")
+    if (sprites.asFile.exists()) customDirectory("commonMain", provider { sprites })
 }
 
 tasks.named("jvmProcessResources") { dependsOn(":core:desktopBridge") }

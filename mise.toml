@@ -24,6 +24,10 @@ run = [
     "git -C core/out/pkhex sparse-checkout set Tests/PKHeX.Core.Tests/Legality",
 ]
 
+[tasks.sprites]
+description = "Download the pictures of Pokémon and items (14 MB). Builds after this include them"
+run = "bash core/sprites.sh"
+
 [tasks.samples]
 description = "Generate sample saves in core/out/samples"
 run = "gradle :core:sampleSaves"

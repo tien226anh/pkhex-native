@@ -23,7 +23,7 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
         }
     }
 
-    private static int OpenBlank(SaveFileType type) => Open(Blanks.Create(type), "main", SaveTypes.Get(type).Id);
+    internal static int OpenBlank(SaveFileType type) => Open(Blanks.Create(type), "main", SaveTypes.Get(type).Id);
 
     /// <summary>A new Pokémon that shows as many fields as possible.</summary>
     private static JsonElement Prepare(int save)
@@ -48,7 +48,7 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
         return Page(save, "main");
     }
 
-    private static int[] GetList(int save, string list) =>
+    internal static int[] GetList(int save, string list) =>
         [.. Ok(Call("list.get", JsonSerializer.Serialize(new { save, list }))).GetProperty("options").EnumerateArray().Select(option => option.GetProperty("value").GetInt32())];
 
     /// <summary>A value that differs from the current one and that the field accepts.</summary>
@@ -93,7 +93,7 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
         Set(save, "main", "level", 77);
         Store(save);
         Assert.Equal(next, Load(save, 1).ToString());
-        if (Sessions.Get(save).Save.Generation > 2) // the first games close the gap
+        if (Sessions.Get(save).Save.Generation > 2 && type != SaveFileType.LGPE) // these close the gap
         {
             Ok(Delete(save, 0, 0));
             Assert.Equal(next, Load(save, 1).ToString());

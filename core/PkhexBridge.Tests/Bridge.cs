@@ -26,11 +26,23 @@ internal static class Bridge
     public static JsonElement Redo(int save) => Ok(Call("save.redo", $$"""{"save":{{save}}}"""));
     public static JsonElement Close(int save) => Call("save.close", $$"""{"save":{{save}}}""");
     public static JsonElement Box(int save, int index) => Call("slots.box", $$"""{"save":{{save}},"index":{{index}}}""");
-    public static JsonElement Delete(int save, int box, int slot) =>
-        Call("slots.delete", $$"""{"save":{{save}},"box":{{box}},"slot":{{slot}}}""");
+    public static JsonElement[] InBox(int save, int index) => Pokemon(Ok(Box(save, index)));
+    /// <summary>The Pokémon in a box or another group of slots.</summary>
+    public static JsonElement[] Pokemon(JsonElement group) =>
+        [.. group.GetProperty("slots").EnumerateArray().Where(slot => slot.TryGetProperty("pokemon", out _)).Select(slot => slot.GetProperty("pokemon"))];
+    public static SlotRef At(int box, int slot) => new("box", box, slot);
+    public static SlotRef Party(int slot) => new("party", 0, slot);
+    public static JsonElement Delete(int save, int box, int slot) => Delete(save, At(box, slot));
+    public static JsonElement Delete(int save, SlotRef at) => Call("slots.delete", Json(new { save, at }));
+    public static JsonElement TryMove(int save, SlotRef from, SlotRef to, bool copy = false, bool overwrite = false) =>
+        Call("slots.move", Json(new { save, from, to, copy, overwrite }));
+    public static SlotRef MoveTo(int save, SlotRef from, SlotRef to, bool copy = false, bool overwrite = false) =>
+        Ok(TryMove(save, from, to, copy, overwrite)).GetProperty("at").Deserialize<SlotRef>(JsonSerializerOptions.Web)!;
 
-    public static JsonElement Load(int save, int slot = 0, string page = "main") =>
-        Ok(Call("pokemon.load", JsonSerializer.Serialize(new { save, box = 0, slot, page })));
+    public static string Json(object value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
+
+    public static JsonElement Load(int save, int slot = 0, string page = "main") => Load(save, At(0, slot), page);
+    public static JsonElement Load(int save, SlotRef at, string page = "main") => Ok(Call("pokemon.load", Json(new { save, at, page })));
     public static JsonElement Page(int save, string page) => Ok(Call("pokemon.page", JsonSerializer.Serialize(new { save, page })));
     public static JsonElement TrySet(int save, string page, string field, object? value) =>
         Call("pokemon.set", JsonSerializer.Serialize(new { save, page, field, value }));

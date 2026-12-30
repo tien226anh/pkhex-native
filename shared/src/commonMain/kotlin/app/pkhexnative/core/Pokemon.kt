@@ -4,14 +4,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.put
 
-/** The Pokémon in the editor. A save has at most one, and it is only in the box after [storePokemon]. */
+/** The Pokémon in the editor. A save has at most one, and it is only in its slot after [storePokemon]. */
 @Serializable
 data class PokemonState(
-    val box: Int,
-    val slot: Int,
+    val at: SlotRef,
+    /** What to call the place, for example "Box 1, slot 2". */
+    val place: String,
     /** The slot is empty, so this is a new Pokémon. */
     val isNew: Boolean,
-    /** Whether there are changes that are not in the box. */
+    /** Whether there are changes that are not in the slot. */
     val dirty: Boolean,
     val speciesId: Int,
     val species: String,
@@ -33,10 +34,9 @@ data class PageInfo(val id: String, val title: String, val parent: String? = nul
 class StoredPokemon(val save: SaveInfo, val pokemon: PokemonState)
 
 /** Opens the Pokémon in a slot, or a new one if the slot is empty. */
-fun PkhexCore.loadPokemon(save: SaveInfo, box: Int, slot: Int, page: String? = null): PokemonState = call("pokemon.load") {
+fun PkhexCore.loadPokemon(save: SaveInfo, at: SlotRef, page: String? = null): PokemonState = call("pokemon.load") {
     put(save)
-    put("box", box)
-    put("slot", slot)
+    put("at", at)
     put("page", page)
 }
 

@@ -1,11 +1,14 @@
 # PKHeX Native
 
 Browse and edit Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
-the save parsing and legality checking; the interface is Compose Multiplatform. So far it can edit the Pokémon in
-your boxes, with suggestions for what PKHeX finds illegal, but not the rest of a save.
+the save parsing and legality checking; the interface is Compose Multiplatform. So far it can move and
+edit the Pokémon in your boxes and party, with suggestions for what PKHeX finds illegal, but not the rest of a save.
 
 Changes only reach a file when you export. On desktop, a file that is replaced is copied first, to the `backups`
 folder in the app's data folder. On phones, unsaved changes are kept if the system closes the app.
+
+To move Pokémon with a mouse, drag them: two Pokémon trade places, Shift copies, and Alt replaces the other one. Right
+click shows all actions. On a touch screen, press and hold.
 
 ## Get started
 
@@ -14,6 +17,9 @@ Install [mise](https://mise.jdx.dev), then:
     mise trust && mise install
     mise run test
     mise run desktop
+
+`mise run sprites` downloads the pictures of Pokémon and items (14 MB) from PKHeX's repository. Builds after that
+include them, and without them the app shows text. They are Nintendo's artwork, so they are not in this repository.
 
 `mise run test-data` downloads PKHeX's own legality test files, and `mise run test` then compares the editor with them.
 
@@ -28,7 +34,7 @@ Install [mise](https://mise.jdx.dev), then:
 | iOS | `mise run build-ios` | A Mac with full Xcode. |
 
 To build without a local setup, open **Actions > Build > Run workflow** on GitHub and tick the platforms. It never
-runs by itself. The iOS result is a simulator app and an unsigned IPA; an iPhone only accepts it once it is signed.
+runs by itself. Pictures are only included if you tick that too. The iOS result is a simulator app and an unsigned IPA; an iPhone only accepts it once it is signed.
 
 For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and then `mise run android` or
 `mise run test-android`.
@@ -38,6 +44,7 @@ For an Android emulator, run `mise run setup-emulator`, `mise run emulator`, and
 ## How it fits together
 
     core/PkhexBridge    C# wrapper around PKHeX.Core, compiled to a native library with NativeAOT
+      Slots             Boxes, party and other places: showing, moving, sorting
       Pokemon           The Pokémon editor. It describes pages of fields, and the app draws them
     core/include        The C interface it exposes
     shared              Kotlin: the interface to the library, app state and the whole UI
@@ -56,4 +63,5 @@ When starting Gradle from an IDE, launch the IDE from a shell where mise is acti
 
 ## Licence
 
-GPL-3.0-or-later, as PKHeX.Core requires. Not affiliated with Nintendo, The Pokémon Company or PKHeX.
+GPL-3.0-or-later, as PKHeX.Core requires. Some code follows PKHeX's Windows app, for example the lists of wallpapers and
+the names of the pictures; comments say where. Not affiliated with Nintendo, The Pokémon Company or PKHeX.

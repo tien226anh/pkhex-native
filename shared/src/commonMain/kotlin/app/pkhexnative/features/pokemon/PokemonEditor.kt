@@ -49,7 +49,7 @@ fun PokemonEditor(pokemon: PokemonState, state: EditorState, wide: Boolean, modi
             val children = pokemon.pages.filter { it.parent == current.id }
             if (children.isNotEmpty()) item("pages") { ChildPages(children, state::showPage) }
             if (current.id == pokemon.pages.first().id && !pokemon.isNew) {
-                item("delete") { TextButton(state::delete) { Text("Delete from box", color = MaterialTheme.colorScheme.error) } }
+                item("delete") { TextButton(state::delete) { Text("Delete from ${state.home}", color = MaterialTheme.colorScheme.error) } }
             }
         }
     }
@@ -80,12 +80,11 @@ private fun Header(pokemon: PokemonState, state: EditorState, wide: Boolean) = R
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val place = "Box ${pokemon.box + 1}, slot ${pokemon.slot + 1}"
         val status = if (pokemon.isNew) "New" else if (state.hasChanges) "Edited" else null
-        Text(listOfNotNull(place, status).joinToString(" · "), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        Text(listOfNotNull(pokemon.place, status).joinToString(" · "), style = MaterialTheme.typography.bodySmall, maxLines = 1)
     }
     if (wide) TextButton(state::close) { Text("Close") }
-    Button(state::store, enabled = pokemon.isNew || state.hasChanges) { Text("Save to box") }
+    Button(state::store, enabled = pokemon.isNew || state.hasChanges) { Text("Save to ${state.home}") }
 }
 
 @Composable

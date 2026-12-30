@@ -1,6 +1,7 @@
 package app.pkhexnative
 
 import app.pkhexnative.core.PkhexCore
+import app.pkhexnative.core.SlotRef
 import app.pkhexnative.features.pokemon.EditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
@@ -19,6 +20,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+/** The Pokémon in the box on screen. */
+internal val AppState.pokemon get() = boxes.box!!.slots.mapNotNull { it.pokemon }
 
 /** Exporting, overwriting, recovery and searching, with the real library and real files. */
 class SaveSafetyTest {
@@ -41,7 +45,7 @@ class SaveSafetyTest {
     }
 
     private suspend fun CoroutineScope.delete(state: AppState, index: Int) {
-        state.editor.open(0, state.box!!.pokemon[index].slot)
+        state.editor.open(SlotRef.box(0, state.boxes.box!!.slots.filter { it.pokemon != null }[index].at.slot))
         settle()
         state.editor.delete()
         settle()
@@ -57,7 +61,7 @@ class SaveSafetyTest {
     }
 
     private suspend fun CoroutineScope.edit(state: AppState, slot: Int, nickname: String) {
-        state.editor.open(0, slot)
+        state.editor.open(SlotRef.box(0, slot))
         settle()
         state.editor.type(state.editor.field("nickname"), nickname)
     }
@@ -70,7 +74,7 @@ class SaveSafetyTest {
         edit(state, 1, "Bolt")
         assertFalse(state.save!!.dirty)
 
-        state.editor.open(0, 0)
+        state.editor.open(SlotRef.box(0, 0))
         settle()
         assertEquals("Discard the changes to Sparky?", state.prompt!!.title)
         state.declinePrompt()
@@ -87,7 +91,7 @@ class SaveSafetyTest {
         state.acceptPrompt()
         settle()
         assertNull(state.editor.pokemon)
-        assertEquals("Sparky", state.box!!.pokemon[1].nickname)
+        assertEquals("Sparky", state.pokemon[1].nickname)
     }
 
     @Test
@@ -107,7 +111,7 @@ class SaveSafetyTest {
         val again = state()
         again.open(PlatformFile(target))
         settle()
-        assertEquals("Bolt", again.box!!.pokemon[1].nickname)
+        assertEquals("Bolt", again.pokemon[1].nickname)
     }
 
     @Test
@@ -115,7 +119,7 @@ class SaveSafetyTest {
         val state = state()
         state.open(PlatformFile(original))
         settle()
-        state.editor.open(0, 1)
+        state.editor.open(SlotRef.box(0, 1))
         settle()
         state.editor.showPage("text")
         settle()
@@ -131,7 +135,7 @@ class SaveSafetyTest {
         settle()
         assertNotNull(state.prompt)
         assertFalse(state.save!!.dirty)
-        assertEquals("Sparky", state.box!!.pokemon[1].nickname)
+        assertEquals("Sparky", state.pokemon[1].nickname)
     }
 
     @Test
@@ -142,7 +146,7 @@ class SaveSafetyTest {
         edit(state, 1, "Bolt")
         state.editor.store() // also applies what was typed
         settle()
-        assertEquals("Bolt", state.box!!.pokemon[1].nickname)
+        assertEquals("Bolt", state.pokemon[1].nickname)
         assertFalse(state.editor.hasChanges)
 
         state.undo()
@@ -157,7 +161,7 @@ class SaveSafetyTest {
         state.undo()
         settle()
         assertEquals("Zap", state.editor.text(state.editor.field("nickname")))
-        assertEquals("Sparky", state.box!!.pokemon[1].nickname)
+        assertEquals("Sparky", state.pokemon[1].nickname)
     }
 
     @Test
@@ -177,7 +181,7 @@ class SaveSafetyTest {
         settle()
         next.acceptPrompt()
         settle()
-        assertEquals("Bolt", next.box!!.pokemon[1].nickname)
+        assertEquals("Bolt", next.pokemon[1].nickname)
 
         state.editor.close()
         settle()
@@ -213,7 +217,7 @@ class SaveSafetyTest {
         val again = state()
         again.open(PlatformFile(original))
         settle()
-        assertEquals(1, again.box!!.pokemon.size)
+        assertEquals(1, again.pokemon.size)
     }
 
     @Test
@@ -329,7 +333,7 @@ class SaveSafetyTest {
         settle()
         next.acceptPrompt()
         settle()
-        assertEquals(1, next.box!!.pokemon.size)
+        assertEquals(1, next.pokemon.size)
         assertTrue(next.save!!.dirty)
         assertFalse(next.canOverwrite)
         assertNotNull(recovery.find())

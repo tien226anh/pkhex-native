@@ -137,7 +137,7 @@ public class OpeningTests
         using var exported = new ZipArchive(new MemoryStream(Export(save, "backup.zip").Data));
         Assert.Equal(["note.txt", "SaveData.bin"], exported.Entries.Select(entry => entry.FullName));
         var again = Open(Export(save, "backup.zip").Data, "backup.zip");
-        Assert.Equal(1, Ok(Box(again, 0)).GetProperty("pokemon").GetArrayLength());
+        Assert.Single(InBox(again, 0));
 
         var plain = Export(save, "SaveData.bin").Data; // another extension gives the save by itself
         Assert.Equal(Samples.Create(GameVersion.BD).Length, plain.Length);

@@ -94,8 +94,8 @@ public class PokemonRulesTests
         var stored = Store(save).GetProperty("pokemon");
         Assert.False(stored.GetProperty("isNew").GetBoolean());
 
-        // The first two generations keep their boxes without gaps.
-        var pk = version is GameVersion.YW or GameVersion.C ? Sessions.Get(save).Save.GetBoxData(0).Last(pk => pk.Species != 0) : Stored(save, 5);
+        // Some games keep their boxes without gaps.
+        var pk = version is GameVersion.YW or GameVersion.C or GameVersion.GP ? Sessions.Get(save).Save.GetBoxData(0).Last(pk => pk.Species != 0) : Stored(save, 5);
         Assert.Equal((ushort)Species.Pikachu, pk.Species);
         Assert.Equal("Ash", pk.OriginalTrainerName);
         Close(save);
@@ -351,7 +351,7 @@ public class PokemonRulesTests
         Load(save, 0);
         Ok(Call("pokemon.close", $$"""{"save":{{save}}}"""));
         Assert.Equal("no_pokemon", ErrorCode(TrySet(save, "main", "level", 5)));
-        Assert.Equal("invalid_slot", ErrorCode(Call("pokemon.load", $$"""{"save":{{save}},"box":0,"slot":99}""")));
+        Assert.Equal("invalid_slot", ErrorCode(Call("pokemon.load", Json(new { save, at = At(0, 99) }))));
         Close(save);
     }
 

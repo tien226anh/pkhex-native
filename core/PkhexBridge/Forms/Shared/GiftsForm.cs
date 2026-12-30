@@ -67,7 +67,7 @@ internal sealed class GiftsForm : SaveForm
         if (gift.IsEmpty)
             return null;
         if (gift.IsEntity)
-            return $"pokemon/{gift.Species}{(gift.Form == 0 ? "" : $"-{gift.Form}")}{(gift.IsShiny ? "s" : "")}";
+            return SpriteName.Get(gift.Species, gift.Form, gift.IsShiny);
         return gift.IsItem ? $"item/{gift.ItemID}" : null;
     }
 

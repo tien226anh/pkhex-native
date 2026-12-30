@@ -60,9 +60,9 @@ C# paths are under `core/PkhexBridge/`, Kotlin paths under `shared/src/commonMai
 - [x] T043 (FR-012) Block data editor, with import and export of blocks.
 
 ## Phase 6: Gen 1-3 editors (US-006)
-- [ ] T044 [P] (FR-013) Gen 1 and 2: event reset, Hall of Fame, Crystal misc, clock reset.
-- [ ] T045 [P] (FR-013) Gen 3: misc, clock, roamer, Hall of Fame.
-- [ ] T046 [P] (FR-013) Gen 3: Secret Base, Pokéblock case, Box RS wallpaper export.
+- [x] T044 [P] (FR-013) Gen 1 and 2: event reset, Hall of Fame, Crystal misc, clock reset.
+- [x] T045 [P] (FR-013) Gen 3: misc, clock, roamer, Hall of Fame.
+- [x] T046 [P] (FR-013) Gen 3: Secret Base, Pokéblock case, Box RS wallpaper export.
 
 ## Phase 7: Gen 4-5 editors (US-006)
 - [ ] T047 [P] (FR-013) Gen 4: Pokédex, misc, Poffin case, Pokégear, Korean conversion.

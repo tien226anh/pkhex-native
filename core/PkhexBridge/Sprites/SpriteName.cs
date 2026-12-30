@@ -22,6 +22,10 @@ internal static class SpriteName
         return pk.IsShiny ? name + "s" : name;
     }
 
+    /// <summary>The picture of a Pokémon that is not one of its own, for a form.</summary>
+    public static string Get(ushort species, byte form = 0, bool isShiny = false) =>
+        $"pokemon/{species}{(form == 0 ? "" : $"-{form}")}{(isShiny ? "s" : "")}";
+
     /// <summary>The held item, "egg" for an egg without one, or null.</summary>
     public static string? GetItem(PKM pk)
     {

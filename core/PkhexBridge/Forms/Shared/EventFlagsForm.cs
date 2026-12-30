@@ -7,6 +7,7 @@ internal static class EventFlagsForm
 {
     public static SaveForm Create(SaveFile save, OpenedSave opened) => save switch
     {
+        SAV1 rby => new EventResetForm(rby),
         SAV2 gsc => new EventFlagsForm<SAV2, byte>(save, gsc, opened, other => other as SAV2),
         _ => new EventFlagsForm<IEventFlag37, ushort>(save, GetWork(save)!, opened, GetWork),
     };

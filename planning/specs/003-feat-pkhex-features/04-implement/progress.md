@@ -159,7 +159,7 @@
 
 ## 2026-12-30: Phase 5
 
-**Done:** T037 to T043, on branch `feat/safe-saving`, committed together with these planning files, which moved into the repository.
+**Done:** T037 to T043, on branch `feat/safe-saving`, commit `52e63ab`, together with these planning files, which moved into the repository.
 
 **Evidence**
 - `mise run test`: 998 C# and 81 Kotlin tests pass. `mise run build-desktop` and `build-android` pass. `mise run test-android` passes on an API 37 emulator; the self-check there now includes a save editor and the block properties that PKHeX finds through reflection.
@@ -187,3 +187,33 @@
 **Not tested:** saves from real games; sound on iOS and everything else there, which has not been compiled.
 
 **Next:** phase 6.
+
+## 2026-12-30: Phase 6
+
+**Done:** T044 to T046, on branch `feat/safe-saving`. No editor of generations 1 to 3 is missing now, except the parts for Colosseum and XD that PKHeX does not have either.
+
+**Evidence**
+- `mise run test`: 1024 C# and 85 Kotlin tests pass. `mise run build-desktop` and `build-android` pass. `mise run test-android` passes on an API 37 emulator.
+- AC-013: the generic tests from phase 5 now also follow links of linked pages, and cover all new editors for every save type. `Gen13FormTests` covers what they cannot see, such as gaps, limits and neighbouring data.
+- AC-015 for generations 1 to 3: compared by reading each editor's source in PKHeX.WinForms.
+- `everyPageOfTheOldGamesOpens` opens every tab of the new editors, and up to three pages that each one links to, in the compiled library.
+- UI: screenshots at 390x760. By hand on the emulator with the Emerald sample: records and decorations.
+- The exported wallpaper is a PNG that macOS reads.
+
+**Details that differ from PKHeX**
+- Event reset is the Event Flags editor of generation 1. Encounters can also be switched to "gone".
+- A new Pokémon in the Hall of Fame gets the name of its species, and trainer IDs in generation 3.
+- Deleting a team in generation 1 also lowers the number of victories, because the game shows that many teams.
+- The Old Sea Map is a separate button in saves from outside Japan, with a question first.
+- The records list all values at once, with a search.
+
+**PKHeX 26.12.2 problems that the bridge avoids**
+- Paintings: switching one off clears 160 bytes instead of 32, which are the paintings after it and a part of the Daycare. This also happens when the editor is confirmed while it shows a painting that is off, which is how it opens.
+- Hall of Fame of generation 1: adding a team to a full list sets the number of victories back to 50.
+- Minigames: high scores above 65535 are cut off when they are read and written.
+- Tickets: the check for free space refuses the last free place.
+- Clock: the berry fix leaves a day below zero as it is.
+
+**Not tested:** saves from real games; anything on iOS.
+
+**Next:** phase 7.

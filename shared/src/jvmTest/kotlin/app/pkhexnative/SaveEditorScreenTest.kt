@@ -270,6 +270,66 @@ class SaveEditorScreenTest {
     }
 
     @Test
+    fun aDetailPageCanHaveDetailPages() = runComposeUiTest {
+        start(PHONE, "emerald.sav")
+        edit("Secret Base")
+        click("Secret Base 2")
+        waitFor("Times entered")
+        onNodeWithText("Name").performTextReplacement("Brendan")
+        settle()
+        screenshot("secret-base-phone")
+        scrollTo("Pokémon 6")
+        click("Pokémon 6")
+        screenshot("secret-base-member-phone")
+        state.forms.back()
+        settle()
+        assertEquals("Secret Base 2", state.forms.current!!.page.title)
+        state.forms.back()
+        settle()
+        waitFor("Brendan")
+        assertNull(state.forms.current!!.page.parent)
+        assertTrue(state.forms.hasChanges)
+    }
+
+    @Test
+    fun theMiscEditorFitsOnAPhone() = runComposeUiTest {
+        start(PHONE, "emerald.sav")
+        edit("Misc Edits")
+        screenshot("misc-phone")
+        for (page in listOf("records", "pokeblocks", "decorations", "paintings", "minigames", "ferry", "frontier")) {
+            state.forms.showPage(page)
+            settle()
+            screenshot("misc-$page-phone")
+        }
+        click("Battle Tower")
+        waitFor("Record streak")
+        screenshot("misc-tower-phone")
+        onAllNodes(hasContentDescription("Record streak, level 50")).onFirst().performTextReplacement("77")
+        state.forms.finishTyping() // as when leaving the field
+        settle()
+        assertTrue("77" in state.forms.current!!.page.sections.first { it.table != null }.table.toString())
+    }
+
+    @Test
+    fun hallOfFameTeamsAreShown() = runComposeUiTest {
+        start(PHONE, "red.sav")
+        edit("Hall of Fame")
+        screenshot("fame-phone")
+        click("Team 2")
+        waitFor("Pokémon 1")
+        onAllNodesWithText("Species").onFirst().performClick()
+        waitFor("Search")
+        onNodeWithText("Search").performTextReplacement("Abr") // not the whole name, which the click would find here
+        click("Abra")
+        settle()
+        waitFor("ABRA")
+        screenshot("fame-team-phone")
+        state.forms.back()
+        settle()
+        waitFor("Abra")
+    }
+
+    @Test
     fun giftsAreShown() = runComposeUiTest {
         start(DESKTOP)
         edit("Mystery Gifts")

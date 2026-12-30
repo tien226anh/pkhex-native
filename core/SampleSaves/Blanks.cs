@@ -70,6 +70,8 @@ public static class Blanks
             data[copy] = 0xBB; // trainer name "A"
             data.AsSpan(copy + 1, 7).Fill(0xFF);
             BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(copy + 0xAC), gameCode);
+            if (gameCode > 1)
+                data[copy + 0xEB8] = 16; // Battle Points: PKHeX takes a save without anything here for Ruby or Sapphire
         }
         return data;
     }

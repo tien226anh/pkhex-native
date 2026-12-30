@@ -14,7 +14,7 @@
 | 01-specify | approved | 2026-12-30 | Presented together because the user asked for the full plan at once; version 1.0 |
 | 02-plan | approved | 2026-12-30 | Presented together because the user asked for the full plan at once; version 1.0 |
 | 03-tasks | approved | 2026-12-30 | Presented together because the user asked for the full plan at once; version 1.0 |
-| 04-implement | in progress | | Phases 0 to 5 done, except the iOS checks (T005, T007, T009) |
+| 04-implement | in progress | | Phases 0 to 6 done, except the iOS checks (T005, T007, T009) |
 
 Status values: `not started`, `in progress`, `awaiting approval`, `approved`, `skipped`.
 In Notes, record the version that was approved, for example `plan 2.0`.

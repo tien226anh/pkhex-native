@@ -27,7 +27,7 @@ internal static class SaveEditors
         new("items", "Items", save => (save.HasParty && save is not SAV4BR) || save is SAV7b, (save, _) => new ItemsForm(save)),
         new("pokedex", "Pokédex", save => save.HasPokeDex, (save, _) => new PokedexForm(save), save => save is SAV1 or SAV2 or SAV3),
         new("flags", "Event Flags", save => save is IEventFlag37 or IEventFlagProvider37 or SAV1 or SAV2 or SAV8BS or SAV7b or SAV9ZA,
-            EventFlagsForm.Create, save => save is IEventFlag37 or IEventFlagProvider37 or SAV2),
+            EventFlagsForm.Create, save => save is IEventFlag37 or IEventFlagProvider37 or SAV1 or SAV2),
         new("gifts", "Mystery Gifts", save => save is IMysteryGiftStorageProvider, (save, _) => new GiftsForm(save)),
         new("giftRibbons", "Gift Ribbons", save => save is IGiftRibbons, (save, _) => new GiftRibbonsForm(save)),
         new("mail", "Mailbox", save => save is SAV2 or SAV2Stadium or SAV3 or SAV4 or SAV5, (save, _) => new MailForm(save)),
@@ -36,14 +36,18 @@ internal static class SaveEditors
         new("blocks", "Block Data", _ => true, BlocksForm.Create),
         new("boxLayout", "Box Layout", save => save is IBoxDetailName, IsElsewhere: true),
         new("otherSlots", "Other Slots", save => save is SAV_STADIUM, IsElsewhere: true),
-        new("hallOfFame", "Hall of Fame", save => save is ISaveBlock6Main or SAV7 or SAV3 { IsMisconfiguredSize: false } or SAV1),
-        new("misc", "Misc Edits", save => save is SAV2 { Version: GameVersion.C } or SAV3 or SAV4 or SAV5 or SAV8BS),
+        new("hallOfFame", "Hall of Fame", save => save is ISaveBlock6Main or SAV7 or SAV3 { IsMisconfiguredSize: false } or SAV1,
+            (save, _) => save is SAV1 rby ? new HallOfFame1Form(rby) : new HallOfFame3Form((SAV3)save), save => save is SAV1 or SAV3),
+        new("misc", "Misc Edits", save => save is SAV2 { Version: GameVersion.C } or SAV3 or SAV4 or SAV5 or SAV8BS,
+            (save, _) => save is SAV2 crystal ? new CrystalForm(crystal) : new Misc3Form((SAV3)save), save => save is SAV2 or SAV3),
 
         // Generations 2 and 3
-        new("clock", "Clock (RTC)", save => (save.Generation == 2 && save is not SAV2Stadium) || save is SAV3 { SmallBlock: ISaveBlock3SmallHoenn }),
-        new("roamer", "Roamer", save => save is SAV3 or SAV6XY),
-        new("secretBase", "Secret Base", save => save is SAV6AO or SAV3 { LargeBlock: ISaveBlock3LargeHoenn }),
-        new("wallpaper", "Save My Wallpaper", save => save is SAV3RSBox),
+        new("clock", "Clock (RTC)", save => (save.Generation == 2 && save is not SAV2Stadium) || save is SAV3 { SmallBlock: ISaveBlock3SmallHoenn },
+            (save, _) => save is SAV2 gsc ? new Clock2Form(gsc) : new Clock3Form((ISaveBlock3SmallHoenn)((SAV3)save).SmallBlock)),
+        new("roamer", "Roamer", save => save is SAV3 or SAV6XY, (save, _) => new Roamer3Form((SAV3)save), save => save is SAV3),
+        new("secretBase", "Secret Base", save => save is SAV6AO or SAV3 { LargeBlock: ISaveBlock3LargeHoenn },
+            (save, _) => new SecretBase3Form((ISaveBlock3LargeHoenn)((SAV3)save).LargeBlock), save => save is SAV3),
+        new("wallpaper", "Save My Wallpaper", save => save is SAV3RSBox, (save, _) => new WallpaperForm((SAV3RSBox)save)),
 
         // Generation 4
         new("korean", "Korean Save Conversion", save => save is SAV4),

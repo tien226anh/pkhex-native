@@ -10,6 +10,7 @@ import app.pkhexnative.core.closeSave
 import app.pkhexnative.core.openSave
 import app.pkhexnative.core.openSaveEditor
 import app.pkhexnative.core.saveEditorPage
+import app.pkhexnative.core.saveEditors
 import app.pkhexnative.core.selfCheck
 import java.io.File
 import kotlin.test.Test
@@ -63,6 +64,24 @@ class RealLibraryTest {
             val block = core.saveEditorPage(save, PageView(named.sections.flatMap { it.fields }.first().id)).page
             val properties = block.sections.first { it.title == "Properties" }.fields
             assertTrue(properties.any { it.kind == FormField.INT }, "$file: $properties")
+            core.closeSave(save)
+        }
+    }
+
+    /** Some editors use parts of .NET that only fail once they are compiled ahead of time. */
+    @Test
+    fun everyPageOfTheOldGamesOpens() {
+        for (file in listOf("red.sav", "ruby.sav", "emerald.sav")) {
+            val opened = core.openSave(sample(file), "main")
+            val save = opened.save ?: core.openSave(sample(file), "main", opened.question!!.options.first().id).save!!
+            for (editor in core.saveEditors(save).editors) {
+                for (tab in core.openSaveEditor(save, editor.id).pages) {
+                    val fields = core.saveEditorPage(save, PageView(tab.id)).page.sections.flatMap { it.fields }
+                    fields.filter { it.kind == FormField.PAGE }.take(3).forEach { core.saveEditorPage(save, PageView(it.id)) }
+                    if (file == "red.sav" && editor.id == "flags") assertTrue(fields.size >= 18, "Only ${fields.size} special encounters")
+                    if (tab.id == "records") assertTrue(fields.size > 45, "Only ${fields.size} records")
+                }
+            }
             core.closeSave(save)
         }
     }

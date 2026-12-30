@@ -92,17 +92,25 @@ public partial class FormTests
 
     private static string? ValueOf(JsonElement field) => field.TryGetProperty("value", out var value) ? value.ToString() : null;
 
-    /// <summary>The first page, all other tabs and some pages that these link to.</summary>
+    /// <summary>All tabs, some pages that these link to, and some pages that those link to.</summary>
     private static List<string> PagesOf(int save, JsonElement state)
     {
         List<string> pages = [];
         foreach (var tab in Items(state.GetProperty("pages")).Select(page => Text(page, "id")))
-        {
-            pages.Add(tab);
-            var links = Fields(FormPage(save, tab)).Values.Where(field => Text(field, "kind") == "page").Select(field => Text(field, "id")).ToList();
-            pages.AddRange(links.Count <= 4 ? links : [links[0], links[1], links[^2], links[^1]]);
-        }
+            Add(tab, depth: 0);
         return pages;
+
+        void Add(string page, int depth)
+        {
+            if (pages.Contains(page))
+                return;
+            pages.Add(page);
+            if (depth == 2)
+                return;
+            var links = Fields(FormPage(save, page)).Values.Where(field => Text(field, "kind") == "page").Select(field => Text(field, "id")).ToList();
+            foreach (var link in links.Count <= 4 ? links : [links[0], links[1], links[^2], links[^1]])
+                Add(link, depth + 1);
+        }
     }
 
     [Theory, MemberData(nameof(AllTypes))]

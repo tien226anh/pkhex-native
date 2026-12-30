@@ -239,7 +239,10 @@ class SaveSafetyTest {
     fun overwritingKeepsLinksAndPermissions() = runBlocking<Unit> {
         val link = folder.resolve("link").toPath()
         Files.createSymbolicLink(link, original.toPath())
-        val permissions = Files.getPosixFilePermissions(original.toPath())
+        val supportsPosixPermissions =
+            "posix" in original.toPath().fileSystem.supportedFileAttributeViews()
+        val permissions =
+            if (supportsPosixPermissions) Files.getPosixFilePermissions(original.toPath()) else null
         val state = state()
         state.open(PlatformFile(link.toFile()))
         settle()
@@ -250,7 +253,9 @@ class SaveSafetyTest {
         settle()
         assertTrue(Files.isSymbolicLink(link))
         assertFalse(sample("brilliant-diamond.bin").contentEquals(original.readBytes()))
-        assertEquals(permissions, Files.getPosixFilePermissions(original.toPath()))
+        if (permissions != null) {
+            assertEquals(permissions, Files.getPosixFilePermissions(original.toPath()))
+        }
     }
 
     @Test

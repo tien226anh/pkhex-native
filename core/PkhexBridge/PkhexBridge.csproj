@@ -21,6 +21,9 @@
     <LinkerArg Include="-Wl,-install_name,@rpath/PkhexBridge.framework/PkhexBridge" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="PkhexBridge.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="PKHeX.Core" Version="26.12.2" />
     <!-- With default trimming the batch editor changes nothing and the block editor is empty, without any error. -->
     <TrimmerRootAssembly Include="PKHeX.Core" />

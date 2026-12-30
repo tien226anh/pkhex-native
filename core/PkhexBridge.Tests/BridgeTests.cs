@@ -1,30 +1,18 @@
 using System.Text;
-using System.Text.Json;
 using PKHeX.Core;
 using PkhexBridge;
 using SampleSaves;
 using Xunit;
+using static Bridge;
 
 public class BridgeTests
 {
-    private static JsonElement Call(string method, string json = "{}", byte[]? data = null) =>
-        JsonDocument.Parse(Dispatcher.Call(method, json, data)).RootElement;
-
-    private static JsonElement Ok(JsonElement result) =>
-        result.TryGetProperty("ok", out var ok) ? ok : throw new Exception(result.ToString());
-
-    private static string? ErrorCode(JsonElement result) => result.GetProperty("error").GetProperty("code").GetString();
-
-    private static int Open(byte[] data) => Ok(Call("save.open", data: data)).GetProperty("save").GetInt32();
-    private static JsonElement Box(int save, int index) => Call("slots.box", $$"""{"save":{{save}},"index":{{index}}}""");
-    private static JsonElement Close(int save) => Call("save.close", $$"""{"save":{{save}}}""");
-
     [Theory]
     [InlineData(GameVersion.B2, 5, 24)]
     [InlineData(GameVersion.BD, 8, 40)]
     public void Open_describes_the_save(GameVersion version, int generation, int boxes)
     {
-        var save = Ok(Call("save.open", data: Samples.Create(version)));
+        var save = Ok(Call("save.open", data: Samples.Create(version))).GetProperty("save");
         Assert.Equal(generation, save.GetProperty("generation").GetInt32());
         Assert.Equal("Ash", save.GetProperty("trainerName").GetString());
         Assert.Equal(boxes, save.GetProperty("boxCount").GetInt32());

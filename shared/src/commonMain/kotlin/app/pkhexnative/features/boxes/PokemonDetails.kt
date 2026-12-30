@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,7 +22,7 @@ import app.pkhexnative.ui.Icons
 
 /** [wide] is true when this sits beside the box, so it is closed rather than left. */
 @Composable
-fun PokemonDetails(pokemon: PokemonInfo, wide: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun PokemonDetails(pokemon: PokemonInfo, wide: Boolean, onClose: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!wide) IconButton(onClose) { Icon(Icons.Previous, "Back") }
@@ -34,5 +35,6 @@ fun PokemonDetails(pokemon: PokemonInfo, wide: Boolean, onClose: () -> Unit, mod
         if (pokemon.egg) Text("Egg")
         Text("Legality", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
         SelectionContainer { Text(pokemon.legalityReport) }
+        OutlinedButton(onDelete, Modifier.padding(top = 16.dp)) { Text("Delete from box") }
     }
 }

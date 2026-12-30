@@ -28,7 +28,7 @@ class RealLibraryTest {
     @Test
     fun opensSavesAndListsBoxes() {
         for ((file, generation, boxes) in listOf(Triple("black2.sav", 5, 24), Triple("brilliant-diamond.bin", 8, 40))) {
-            val save = core.openSave(sample(file))
+            val save = core.openSave(sample(file), file).save!!
             assertEquals(generation, save.generation)
             assertEquals("Ash", save.trainerName)
             assertEquals(boxes, save.boxCount)
@@ -48,7 +48,7 @@ class RealLibraryTest {
     @Test
     fun rejectsFilesThatAreNotSaves() {
         for (data in listOf(ByteArray(0), ByteArray(1000), sample("black2.sav").copyOf(1024))) {
-            assertEquals("unrecognized_save", assertFailsWith<PkhexException> { core.openSave(data) }.code)
+            assertEquals("unrecognized_save", assertFailsWith<PkhexException> { core.openSave(data, "main") }.code)
         }
     }
 

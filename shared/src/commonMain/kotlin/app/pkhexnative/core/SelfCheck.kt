@@ -18,9 +18,14 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
     val bytes = ByteArray(100_000) { it.toByte() }
     check(take(call("core.echo", bytes)).contentEquals(bytes)) { "Binary data was changed on the way." }
 
-    val save = openSave(sampleSave)
+    val save = checkNotNull(openSave(sampleSave, "main").save) { "The sample was not recognised." }
     val pokemon = box(save, 0).pokemon
-    closeSave(save)
     check(pokemon.map { it.legal } == listOf(true, false)) { "The sample's legality results are wrong." }
+
+    check(export(save, "main").data.contentEquals(sampleSave)) { "Exporting an unchanged save changed it." }
+    val changed = deletePokemon(save, 0, 1)
+    check(changed.dirty && box(changed, 0).pokemon.size == 1) { "Deleting did not work." }
+    check(!undo(changed).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the save." }
+    closeSave(save)
     return "PKHeX ${check.pkhexVersion}, ${save.game} read"
 }

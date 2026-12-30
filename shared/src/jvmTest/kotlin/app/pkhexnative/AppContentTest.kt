@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,8 +24,12 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
+import io.github.vinceglb.filekit.PlatformFile
 import java.io.File
+import java.io.RandomAccessFile
 import javax.imageio.ImageIO
+import kotlin.io.path.createTempDirectory
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -37,18 +42,30 @@ private val PHONE = DpSize(390.dp, 760.dp)
 @OptIn(ExperimentalTestApi::class)
 class AppContentTest {
     private lateinit var state: AppState
-    private var picked = ByteArray(0)
+    private val folder = createTempDirectory("pkhex-native").toFile()
+    private var picked = File("")
+
+    @AfterTest
+    fun cleanUp() {
+        folder.deleteRecursively()
+    }
 
     private fun ComposeUiTest.start(size: DpSize = DESKTOP) = setContent {
         val scope = rememberCoroutineScope()
-        state = remember { AppState(PkhexCore(nativeBridge()), scope) }
+        state = remember { AppState(PkhexCore(nativeBridge()), scope, desktopPlatform(folder.resolve("backups").toPath())) }
         Box(Modifier.requiredSize(size).testTag("window")) {
-            AppContent(state, onOpen = { state.open(picked.size.toLong()) { picked } })
+            AppContent(
+                state,
+                onOpen = { state.open(PlatformFile(picked)) },
+                onExport = { name -> state.exportTo(PlatformFile(folder.resolve("exported-$name"))) },
+                onFind = { state.findSaves(PlatformFile(folder)) },
+            )
         }
     }
 
     private fun ComposeUiTest.pick(data: ByteArray) {
-        picked = data
+        picked = folder.resolve("main").apply { writeBytes(data) }
+        if (state.save != null) onNodeWithText("Save").performClick()
         onNodeWithText("Open save").performClick()
     }
 
@@ -128,24 +145,70 @@ class AppContentTest {
     fun showsAnErrorAndKeepsWorking() = runComposeUiTest {
         start()
         pick(ByteArray(1000))
-        waitFor("not a Pokémon save")
-        onNodeWithText("OK").performClick()
+        waitFor("only contains zeros")
+        onNodeWithText("Cancel").performClick()
         waitForIdle()
-        assertNull(state.error)
+        assertNull(state.prompt)
 
         pick(sample("brilliant-diamond.bin"))
         waitFor("Sparky")
         pick(ByteArray(0))
         waitFor("not a Pokémon save")
-        onNodeWithText("OK").performClick()
+        onNodeWithText("Cancel").performClick()
+        onNodeWithText("Boxes").performClick()
         onNodeWithText("Sparky").assertIsDisplayed()
     }
 
     @Test
     fun refusesHugeFilesWithoutReadingThem() = runComposeUiTest {
         start()
-        waitForIdle()
-        state.open(MAX_SAVE_BYTES + 1) { error("must not be read") }
+        picked = folder.resolve("huge")
+        RandomAccessFile(picked, "rw").use { it.setLength(MAX_SAVE_BYTES + 1) } // takes no disk space
+        onNodeWithText("Open save").performClick()
         waitFor("too large")
+    }
+
+    @Test
+    fun deletesUndoesAndExports() = runComposeUiTest {
+        start(PHONE)
+        pick(sample("black2.sav"))
+        waitFor("Sparky")
+        onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
+        onNodeWithContentDescription("Sparky", substring = true).performClick()
+        onNodeWithText("Delete from box").performClick()
+        waitFor("Changes not exported")
+        onNodeWithText("Sparky").assertDoesNotExist()
+        screenshot("changed")
+
+        onNodeWithContentDescription("Undo").performClick()
+        waitFor("Sparky")
+        onNodeWithText("Changes not exported").assertDoesNotExist()
+        onNodeWithContentDescription("Redo").performClick()
+        waitFor("Changes not exported")
+
+        onNodeWithText("Save").performClick()
+        screenshot("save")
+        onNodeWithText("Open save").performClick()
+        waitFor("Discard your changes?")
+        screenshot("discard")
+        onNodeWithText("Cancel").performClick()
+
+        onNodeWithText("Export").performClick()
+        waitFor("Your changes are in exported-main")
+        onNodeWithText("OK").performClick()
+        onNodeWithText("Changes not exported").assertDoesNotExist()
+        assertTrue(folder.resolve("exported-main").exists())
+    }
+
+    @Test
+    fun listsSavesInAFolder() = runComposeUiTest {
+        folder.resolve("black2.sav").writeBytes(sample("black2.sav"))
+        start(PHONE)
+        onNodeWithText("Find saves in a folder").performClick()
+        waitFor("Black 2 · Ash")
+        screenshot("found")
+        onNodeWithText("Black 2 · Ash", substring = true).performClick()
+        waitFor("Sparky")
     }
 }

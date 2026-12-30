@@ -51,8 +51,8 @@ confirm = "This deletes the pkhex virtual device with everything on it, and the 
 run = [
     "if avdmanager list avd --compact | grep -qx pkhex; then avdmanager delete avd --name pkhex; fi",
     """
-    if android --no-metrics sdk list | grep -qE '^ *(platforms/android-37.0|build-tools/36.0.0|platform-tools|ndk/29.0.14206865|emulator|system-images/android-37.0/default/arm64-v8a) '; then
-        android --no-metrics sdk remove platforms/android-37.0 build-tools/36.0.0 platform-tools ndk/29.0.14206865 emulator system-images/android-37.0/default/arm64-v8a
+    if android --no-metrics sdk list | grep -qE '^ *(platforms/android-37.1|build-tools/36.0.0|platform-tools|ndk/29.0.14206865|emulator|system-images/android-37.0/default/arm64-v8a) '; then
+        android --no-metrics sdk remove platforms/android-37.1 build-tools/36.0.0 platform-tools ndk/29.0.14206865 emulator system-images/android-37.0/default/arm64-v8a
     fi
     """,
     # Without this, Gradle may download the packages again on the next build.

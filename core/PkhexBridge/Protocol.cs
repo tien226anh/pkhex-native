@@ -30,10 +30,20 @@ internal sealed record Nothing;
 [JsonSerializable(typeof(Result<Nothing>))]
 [JsonSerializable(typeof(Result<BlobInfo>))]
 [JsonSerializable(typeof(Result<CoreCheck>))]
+[JsonSerializable(typeof(OpenArgs))]
+[JsonSerializable(typeof(Result<OpenResult>))]
 [JsonSerializable(typeof(SaveArgs))]
 [JsonSerializable(typeof(Result<SaveInfo>))]
+[JsonSerializable(typeof(SaveSlotArgs))]
+[JsonSerializable(typeof(ExportArgs))]
+[JsonSerializable(typeof(Result<ExportInfo>))]
+[JsonSerializable(typeof(ExportedArgs))]
+[JsonSerializable(typeof(CandidateArgs))]
+[JsonSerializable(typeof(Result<Candidate>))]
+[JsonSerializable(typeof(Result<SavePreview>))]
 [JsonSerializable(typeof(BoxArgs))]
 [JsonSerializable(typeof(Result<BoxInfo>))]
+[JsonSerializable(typeof(SlotArgs))]
 internal sealed partial class BridgeJson : JsonSerializerContext;
 
 /// <summary>The methods a caller can use, by name.</summary>

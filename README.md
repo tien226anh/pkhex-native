@@ -1,8 +1,11 @@
 # PKHeX Native
 
 Browse Pokémon save files on desktop, Android and iOS. [PKHeX.Core](https://github.com/kwsch/PKHeX) does all
-the save parsing and legality checking; the interface is Compose Multiplatform. The app only reads saves and
-never changes them.
+the save parsing and legality checking; the interface is Compose Multiplatform. Editing is limited to deleting
+Pokémon from boxes so far.
+
+Changes only reach a file when you export. On desktop, a file that is replaced is copied first, to the `backups`
+folder in the app's data folder. On phones, unsaved changes are kept if the system closes the app.
 
 ## Get started
 

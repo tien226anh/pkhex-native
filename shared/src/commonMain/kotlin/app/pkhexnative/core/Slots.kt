@@ -22,6 +22,12 @@ data class PokemonInfo(
 
 /** Boxes count from 0. */
 fun PkhexCore.box(save: SaveInfo, index: Int): BoxInfo = call("slots.box") {
-    put("save", save.id)
+    put(save)
     put("index", index)
+}
+
+fun PkhexCore.deletePokemon(save: SaveInfo, box: Int, slot: Int): SaveInfo = call("slots.delete") {
+    put(save)
+    put("box", box)
+    put("slot", slot)
 }

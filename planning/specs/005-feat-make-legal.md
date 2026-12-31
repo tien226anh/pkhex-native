@@ -45,8 +45,8 @@ Out of scope:
 - Choosing between several solutions.
 
 ## Plan
-Item 004 is not merged, and this changes its card. So this gets a branch `feat/make-legal` from `feat/redesign-ui`, or
-from `main` if that is merged first. All rules about legality come from PKHeX.Core; the new code only searches with them.
+The branch is `feat/make-legal`, from `main`, which has the card of item 004. All rules about legality come from
+PKHeX.Core; the new code only searches with them.
 
 **C#**
 - `Pokemon/Legalizer.cs` (new): takes a Pokémon, the save and a time limit, and returns the best legal version, or none.

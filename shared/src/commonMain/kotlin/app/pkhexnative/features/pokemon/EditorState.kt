@@ -29,7 +29,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
 /** The Pokémon being edited. Its changes reach the save when the user puts it back in its slot. */
-class EditorState internal constructor(app: AppState, core: PkhexCore, worker: CoroutineDispatcher) : FormEditing(app, core, worker) {
+class EditorState internal constructor(app: AppState, core: PkhexCore, worker: CoroutineDispatcher) :
+    FormEditing(app, core, worker) {
     var pokemon by mutableStateOf<PokemonState?>(null)
         private set
 
@@ -93,10 +94,16 @@ class EditorState internal constructor(app: AppState, core: PkhexCore, worker: C
 
     fun ifChangesMayBeLost(accept: String, action: () -> Unit) = app.run {
         if (hasChanges) {
-            app.ask(Prompt("Discard the changes to $name?", "They are not in the $home yet, so they will be lost.", accept, onAccept = {
-                forgetTyped()
-                action()
-            }))
+            app.ask(
+                Prompt(
+                    "Discard the changes to $name?",
+                    "They are not in the $home yet, so they will be lost.",
+                    accept,
+                    onAccept = {
+                        forgetTyped()
+                        action()
+                    })
+            )
         } else {
             action()
         }
@@ -167,11 +174,19 @@ class EditorState internal constructor(app: AppState, core: PkhexCore, worker: C
 
     override fun showPage(id: String) = edit { save, _ -> core.pokemonPage(save, id) }
 
-    override fun set(field: FormField, value: JsonElement) = edit { save, page -> core.setField(save, page, field.id, value) }
+    override fun set(field: FormField, value: JsonElement) =
+        edit { save, page -> core.setField(save, page, field.id, value) }
 
     override fun run(action: FormAction) {
         val act = { edit { save, page -> core.runAction(save, page, action.id) } }
-        if (action.confirm == null) act() else app.ask(Prompt(action.label, action.confirm, accept = "Change", onAccept = act))
+        if (action.confirm == null) act() else app.ask(
+            Prompt(
+                action.label,
+                action.confirm,
+                accept = "Change",
+                onAccept = act
+            )
+        )
     }
 
     private fun edit(change: (SaveInfo, page: String) -> PokemonState) = app.run {

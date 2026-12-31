@@ -16,7 +16,8 @@ class PkhexCoreTest {
 
     @Test
     fun readsASave() {
-        val json = """{"ok":{"save":{"save":3,"name":"main","game":"Black 2","generation":5,"trainerName":"Ash","trainerId":7,"playTime":"1:00","boxCount":24,"currentBox":2,"dirty":true,"added":"later"}}}"""
+        val json =
+            """{"ok":{"save":{"save":3,"name":"main","game":"Black 2","generation":5,"trainerName":"Ash","trainerId":7,"playTime":"1:00","boxCount":24,"currentBox":2,"dirty":true,"added":"later"}}}"""
         assertEquals(save, PkhexCore(FakeBridge(json)).openSave(byteArrayOf(), "main").save)
     }
 

@@ -87,7 +87,14 @@ class SaveEditorState internal constructor(
 
     fun close() = app.run {
         val title = current?.title ?: return@run
-        if (hasChanges) app.ask(Prompt("Discard your changes?", "The changes in $title are not in the save yet.", "Discard", onAccept = ::cancel)) else cancel()
+        if (hasChanges) app.ask(
+            Prompt(
+                "Discard your changes?",
+                "The changes in $title are not in the save yet.",
+                "Discard",
+                onAccept = ::cancel
+            )
+        ) else cancel()
     }
 
     private fun cancel() = app.run {
@@ -155,12 +162,21 @@ class SaveEditorState internal constructor(
 
     // Editing
 
-    override fun set(field: FormField, value: JsonElement) = edit { save, view -> core.setSaveField(save, view, field.id, value) }
+    override fun set(field: FormField, value: JsonElement) =
+        edit { save, view -> core.setSaveField(save, view, field.id, value) }
 
-    override fun run(action: FormAction) = confirm(action) { edit { save, view -> core.runSaveAction(save, view, action.id) } }
+    override fun run(action: FormAction) =
+        confirm(action) { edit { save, view -> core.runSaveAction(save, view, action.id) } }
 
     private fun confirm(action: FormAction, run: () -> Unit) =
-        if (action.confirm == null) run() else app.ask(Prompt(action.label, action.confirm, accept = "Continue", onAccept = run))
+        if (action.confirm == null) run() else app.ask(
+            Prompt(
+                action.label,
+                action.confirm,
+                accept = "Continue",
+                onAccept = run
+            )
+        )
 
     override suspend fun apply(save: SaveInfo, page: String, field: String, value: JsonElement) =
         show(withContext(worker) { core.setSaveField(save, view(page), field, value) })

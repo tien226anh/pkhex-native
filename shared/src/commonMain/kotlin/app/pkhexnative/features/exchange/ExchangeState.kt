@@ -100,7 +100,11 @@ class ExchangeState internal constructor(
             val data = file.readBytes()
             withContext(worker) {
                 val picture = if (isPicture(data)) readPicture(data) else null
-                if (picture == null) core.importFile(save, file.name, data) else core.importPicture(save, file.name, picture)
+                if (picture == null) core.importFile(save, file.name, data) else core.importPicture(
+                    save,
+                    file.name,
+                    picture
+                )
             }.let { found = it }
         }
     }
@@ -115,16 +119,22 @@ class ExchangeState internal constructor(
                 return@run
             }
             val site = url.substringAfter("//").substringBefore('/')
-            app.ask(Prompt("Download this team?", "The app will ask $site for it. The site then sees your internet address, but nothing about your save.", "Download") {
-                app.run {
-                    val reply = downloader.download(url)
-                    importSets(withContext(worker) { core.teamText(reply) })
-                }
-            })
+            app.ask(
+                Prompt(
+                    "Download this team?",
+                    "The app will ask $site for it. The site then sees your internet address, but nothing about your save.",
+                    "Download"
+                ) {
+                    app.run {
+                        val reply = downloader.download(url)
+                        importSets(withContext(worker) { core.teamText(reply) })
+                    }
+                })
         }
     }
 
-    private fun importSets(text: String) = import { save -> found = withContext(worker) { core.importText(save, text) } }
+    private fun importSets(text: String) =
+        import { save -> found = withContext(worker) { core.importText(save, text) } }
 
     private var found: ImportList? = null
 
@@ -152,7 +162,8 @@ class ExchangeState internal constructor(
     fun store(mode: ImportMode, box: Int) = app.boxes.change("Discard and import") { save ->
         val stored = core.storeImport(save, mode, box)
         current = null
-        val message = if (stored.skipped > 0) "${stored.count} Pokémon imported. ${stored.skipped} did not fit." else "${stored.count} Pokémon imported."
+        val message =
+            if (stored.skipped > 0) "${stored.count} Pokémon imported. ${stored.skipped} did not fit." else "${stored.count} Pokémon imported."
         BoxState.Change(stored.save, app.editor.pokemon?.at, Prompt("Imported", "$message You can undo this."))
     }
 
@@ -163,14 +174,17 @@ class ExchangeState internal constructor(
 
     // Exporting
 
-    fun exportFile(at: SlotRef?, choosePlace: (name: String) -> Unit) = export(choosePlace) { save -> core.exportPokemon(save, at) }
+    fun exportFile(at: SlotRef?, choosePlace: (name: String) -> Unit) =
+        export(choosePlace) { save -> core.exportPokemon(save, at) }
 
-    fun exportBoxData(box: Int?, choosePlace: (name: String) -> Unit) = export(choosePlace) { save -> core.exportBoxData(save, box) }
+    fun exportBoxData(box: Int?, choosePlace: (name: String) -> Unit) =
+        export(choosePlace) { save -> core.exportBoxData(save, box) }
 
     fun exportArchive(box: Int?, folders: FolderNames, numbers: FileNumbers, choosePlace: (name: String) -> Unit) =
         export(choosePlace) { save -> core.exportBoxes(save, box, folders, numbers) }
 
-    fun savePicture(qr: Exchange.Qr, choosePlace: (name: String) -> Unit) = export(choosePlace) { ExportedFile(qr.name, qr.picture, 1) }
+    fun savePicture(qr: Exchange.Qr, choosePlace: (name: String) -> Unit) =
+        export(choosePlace) { ExportedFile(qr.name, qr.picture, 1) }
 
     fun saveText(text: Exchange.Text, choosePlace: (name: String) -> Unit) =
         export(choosePlace) { ExportedFile("${text.title}.txt", text.text.encodeToByteArray(), 1) }

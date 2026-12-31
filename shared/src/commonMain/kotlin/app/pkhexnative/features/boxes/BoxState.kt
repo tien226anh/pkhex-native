@@ -245,12 +245,22 @@ class BoxState internal constructor(
                     group.id == BoxToolGroup.DELETE -> "${result.count} Pokémon deleted. You can undo this."
                     else -> "${result.count} Pokémon changed. You can undo this."
                 }
-                Change(result.save, app.editor.pokemon?.at, message?.let { Prompt("${group.title}: ${tool.label}", it) })
+                Change(
+                    result.save,
+                    app.editor.pokemon?.at,
+                    message?.let { Prompt("${group.title}: ${tool.label}", it) })
             }
         }
         if (group.id == BoxToolGroup.DELETE) {
             val where = if (index == null) "all boxes" else "this box"
-            app.ask(Prompt("Delete Pokémon?", "${group.title}: ${tool.label}, in $where. Pokémon in battle teams stay.", "Delete", onAccept = act))
+            app.ask(
+                Prompt(
+                    "Delete Pokémon?",
+                    "${group.title}: ${tool.label}, in $where. Pokémon in battle teams stay.",
+                    "Delete",
+                    onAccept = act
+                )
+            )
         } else {
             act()
         }

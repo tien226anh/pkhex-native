@@ -60,7 +60,9 @@ internal object Sprites {
             val image = names.firstNotNullOfOrNull { read("${kind.folder}/$it") }
             if (image == null) Missing else Found(paint(image, trim = kind == SpriteKind.Pokemon))
         }
-        lock.withLock { loaded = (if (loaded.size < MAX_LOADED) loaded else emptyMap()) + ("${kind.folder}/$name" to result) }
+        lock.withLock {
+            loaded = (if (loaded.size < MAX_LOADED) loaded else emptyMap()) + ("${kind.folder}/$name" to result)
+        }
         return result
     }
 
@@ -97,6 +99,11 @@ internal object Sprites {
     /** Some forms and shiny Pokémon have no picture of their own, so another one of the species has to do. */
     internal fun fallbacks(name: String): List<String> {
         val species = name.takeWhile(Char::isDigit)
-        return listOf(name, name.removeSuffix("s"), if (name.endsWith("s")) "${species}s" else species, species).distinct()
+        return listOf(
+            name,
+            name.removeSuffix("s"),
+            if (name.endsWith("s")) "${species}s" else species,
+            species
+        ).distinct()
     }
 }

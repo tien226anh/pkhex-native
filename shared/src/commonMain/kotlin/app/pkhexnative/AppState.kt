@@ -121,7 +121,11 @@ class AppState(
         when {
             saveFile != null -> open(saveFile)
             files.isEmpty() -> {}
-            forms.current != null -> throw PkhexException("editor_open", "Close ${forms.current?.title} before importing Pokémon.")
+            forms.current != null -> throw PkhexException(
+                "editor_open",
+                "Close ${forms.current?.title} before importing Pokémon."
+            )
+
             else -> exchange.importFiles(files)
         }
     }
@@ -185,9 +189,10 @@ class AppState(
         } catch (e: PkhexException) {
             if (e.code != UNRECOGNIZED_SAVE) throw e
             val hint = if (save == null) "\n\nTo import Pokémon, open a save first." else ""
-            prompt = Prompt("${source.name} could not be opened", e.message.orEmpty() + hint, accept = "Choose the game") {
-                load(source, CHOOSE_TYPE, recovered)
-            }
+            prompt =
+                Prompt("${source.name} could not be opened", e.message.orEmpty() + hint, accept = "Choose the game") {
+                    load(source, CHOOSE_TYPE, recovered)
+                }
             return@run
         }
         val opened = result.save
@@ -285,7 +290,10 @@ class AppState(
         }
         target.write(exported.data)
         if (!target.readBytes().contentEquals(exported.data)) {
-            throw PkhexException("not_written", "${target.name} was not written correctly. Do not use it, and export again to another place.")
+            throw PkhexException(
+                "not_written",
+                "${target.name} was not written correctly. Do not use it, and export again to another place."
+            )
         }
         "Your changes are in ${target.name}."
     }
@@ -294,7 +302,11 @@ class AppState(
         val overwriter = platform.overwriter ?: return
         val target = file ?: return
         withEditedPokemon {
-            prompt = Prompt("Overwrite ${target.name}?", "The current file is copied to a backup first.", accept = "Overwrite") {
+            prompt = Prompt(
+                "Overwrite ${target.name}?",
+                "The current file is copied to a backup first.",
+                accept = "Overwrite"
+            ) {
                 write(target) { "The previous version is in ${overwriter.overwrite(target, it.data, it.backupName)}" }
             }
         }
@@ -319,14 +331,20 @@ class AppState(
             try {
                 if (current != null && (current.dirty || editor.pokemon?.dirty == true || forms.current?.dirty == true)) {
                     delay(300) // several quick edits need only one copy
-                    recovery.write(current.name, withContext(worker) { core.export(current, current.name, includeEditor = true) }.data)
+                    recovery.write(
+                        current.name,
+                        withContext(worker) { core.export(current, current.name, includeEditor = true) }.data
+                    )
                 } else {
                     recovery.clear()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                prompt = Prompt("Export your changes soon", "They could not be kept safe in case the app closes. ${e.message}")
+                prompt = Prompt(
+                    "Export your changes soon",
+                    "They could not be kept safe in case the app closes. ${e.message}"
+                )
             }
         }
     }

@@ -13,6 +13,10 @@ the open save and can be undone, one by one. Move and Copy ask for the new slot.
 Pokémon trade places, Shift copies, and Alt replaces the other one. Right click, or press and hold on a touch screen,
 shows all actions of a slot. The menu of the box moves the party above or below it.
 
+If PKHeX finds a Pokémon illegal, its card names the first problem and has a button **Fix**. It looks for the legal version
+that keeps the most, for up to 5 seconds, and shows what would change before it does anything. It cannot fix a Pokémon
+that needs a tracker of Pokémon HOME, because only HOME gives those out.
+
 Pokémon come in and go out as files, Showdown sets, QR codes and whole boxes, from the menu of a slot or box. Pokémon
 from older games are converted where the games allow it. You can also drop files on the desktop window, or open them from
 another app on a phone. QR codes are read on the device. The app only goes online for a link to a team, after asking.

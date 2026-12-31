@@ -11,10 +11,10 @@ public class LegalityFilesTests(ITestOutputHelper output)
     /// <summary>What the download tasks put in core/out.</summary>
     internal static string Download(string name, [CallerFilePath] string path = "") => Path.Combine(Path.GetDirectoryName(path)!, "../out", name);
 
-    private static string Folder() => Download("pkhex/Tests/PKHeX.Core.Tests/Legality");
+    internal static string Folder() => Download("pkhex/Tests/PKHeX.Core.Tests/Legality");
 
     /// <summary>A save for each format.</summary>
-    private static readonly Dictionary<Type, SaveFileType> Types = new()
+    internal static readonly Dictionary<Type, SaveFileType> Types = new()
     {
         [typeof(PK1)] = SaveFileType.RBY, [typeof(PK2)] = SaveFileType.GSC, [typeof(PK3)] = SaveFileType.Emerald, [typeof(CK3)] = SaveFileType.Colosseum,
         [typeof(XK3)] = SaveFileType.XD, [typeof(PK4)] = SaveFileType.HGSS, [typeof(PK5)] = SaveFileType.B2W2, [typeof(PK6)] = SaveFileType.AO,

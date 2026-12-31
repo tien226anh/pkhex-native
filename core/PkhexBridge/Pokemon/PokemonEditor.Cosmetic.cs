@@ -123,7 +123,7 @@ internal sealed partial class PokemonEditor
             RibbonApplicator.RemoveAllValidRibbons(_pk);
             RibbonApplicator.SetAllValidRibbons(_pk);
         }));
-        actions.Actions.Add(form.Action("ribbonsFix", "Fix only the wrong ones", () => RibbonApplicator.FixInvalidRibbons(RibbonArguments)));
+        actions.Actions.Add(form.Action("ribbonsFix", "Fix only the wrong ones", () => Suggestions.FixRibbons(_pk, Legality)));
         actions.Actions.Add(form.Action("ribbonsClear", "None", () =>
         {
             foreach (var ribbon in ribbons)

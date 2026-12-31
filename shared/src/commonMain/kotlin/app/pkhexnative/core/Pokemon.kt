@@ -43,9 +43,21 @@ data class PokemonState(
     }
 }
 
-/** @property fix an action of the card that solves it, if PKHeX knows one */
 @Serializable
-data class PokemonIssue(val text: String, val fix: FormAction? = null)
+data class PokemonIssue(val text: String)
+
+/**
+ * What would make the Pokémon legal.
+ *
+ * @property changes with what matters most first, or empty if nothing was found
+ * @property problem the problem that is left if nothing was found
+ */
+@Serializable
+data class PokemonFix(val changes: List<PokemonChange>, val problem: String? = null)
+
+/** @property important something is lost that the user may care about */
+@Serializable
+data class PokemonChange(val label: String, val before: String, val after: String, val important: Boolean = false)
 
 @Serializable
 data class PokemonType(val id: Int, val name: String)
@@ -99,6 +111,15 @@ fun PkhexCore.runAction(save: SaveInfo, page: String, action: String, open: Stri
     put(save)
     put("page", page)
     put("action", action)
+    put("open", open)
+}
+
+/** Looks for what makes the Pokémon legal, for up to 5 seconds. This changes nothing yet. */
+fun PkhexCore.findFix(save: SaveInfo): PokemonFix = call("pokemon.fix") { put(save) }
+
+/** Does what [findFix] has found. It is refused if the Pokémon has changed since then. */
+fun PkhexCore.applyFix(save: SaveInfo, open: String? = null): PokemonChanged = call("pokemon.fix.apply") {
+    put(save)
     put("open", open)
 }
 

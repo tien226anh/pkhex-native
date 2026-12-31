@@ -3,7 +3,7 @@
 - **Repo:** pkhex-native
 - **Type:** feat
 - **Created:** 2026-12-31
-- **Status:** awaiting approval
+- **Status:** implementing
 <!-- Status: specifying, awaiting approval, implementing, done -->
 
 ## Context
@@ -72,28 +72,42 @@ dependency.
 - The PID, encryption constant and similar values are random. The version that was shown is kept, so the user gets that one.
 
 ## Approval
-- [ ] Spec and plan approved by the user on [date]
+- [x] Spec and plan approved by the user on 2026-12-31, by asking to implement this plan
 
 ## Tasks
-- [ ] T001 (NFR-002, FR-003, FR-004, FR-007) Tests for `Legalizer`: illegal files, one thing broken in legal ones, new Pokémon in every kind of save, no invented tracker
-- [ ] T002 (FR-004) Suggestions usable without a form; step 1
-- [ ] T003 (FR-004, NFR-001) Steps 2 to 4 with the time limit
-- [ ] T004 (FR-002, FR-005) `Changes.cs` with tests
-- [ ] T005 (FR-002, FR-003, FR-006) The two requests with tests: exactly what was shown, one step to undo, refused after another change
-- [ ] T006 (FR-001 to FR-006) Button and dialog with tests; screenshots in both themes and with large text
+- [x] T001 (NFR-002, FR-003, FR-004, FR-007) Tests for `Legalizer`: illegal files, one thing broken in legal ones, new Pokémon in every kind of save, no invented tracker
+- [x] T002 (FR-004) Suggestions usable without a form; step 1
+- [x] T003 (FR-004, NFR-001) Steps 2 to 4 with the time limit
+- [x] T004 (FR-002, FR-005) `Changes.cs` with tests
+- [x] T005 (FR-002, FR-003, FR-006) The two requests with tests: exactly what was shown, one step to undo, refused after another change
+- [x] T006 (FR-001 to FR-006) Button and dialog with tests; screenshots in both themes and with large text
 - [ ] T007 (all) `mise run test`, `build-desktop`, `build-android`; by hand on the emulator; README
 
 ## Verification
 | Requirement | Evidence | Pass |
 |---|---|---|
-| FR-001 | | [ ] |
-| FR-002 | | [ ] |
-| FR-003 | | [ ] |
-| FR-004 | | [ ] |
-| FR-005 | | [ ] |
-| FR-006 | | [ ] |
-| FR-007 | | [ ] |
-| NFR-001 | | [ ] |
-| NFR-002 | | [ ] |
+| FR-001 | `PokemonCardTest.aProblemIsFixedInOneStep`, `CardTests.Only_an_illegal_Pokemon_has_a_problem`; screenshot `card-issue` | [x] |
+| FR-002 | `PokemonCardTest.aProblemIsFixedInOneStep` (Cancel changes nothing), `FixTests.It_does_exactly_what_it_has_shown_in_one_step` | [x] |
+| FR-003 | `FixTests.It_does_exactly_what_it_has_shown_in_one_step` in 12 games, `It_is_refused_after_another_change`; the message with Undo in `PokemonCardTest` | [x] |
+| FR-004 | `LegalizerTests.One_wrong_value_is_solved_and_the_rest_stays`, `Too_many_EVs_are_lowered_and_nothing_else_changes`; the lists of changes that `LegalizerTests` prints, read through | [x] |
+| FR-005 | `FixTests.What_the_user_may_miss_comes_first_and_is_marked`, `Becoming_shiny_or_learning_a_move_is_no_loss`; screenshots `fix-changes-*` in both themes and with large text | [x] |
+| FR-006 | `FixTests.Without_a_solution_it_names_the_problem_and_changes_nothing`; screenshots `fix-nothing-*` | [x] |
+| FR-007 | `LegalizerTests` checks every result for a tracker; `What_comes_through_HOME_is_not_made_up` | [x] |
+| NFR-001 | Limit of 5 s in `PokemonEditor.Fix.cs`, `LegalizerTests.Without_time_nothing_is_found_and_the_problem_is_named`; the slowest result in `LegalizerTests` took 1.6 s on a PC; `PokemonCardTest.aSearchThatWasClosedShowsNothing`. Not measured on a phone | [ ] |
+| NFR-002 | `LegalizerTests`: 46 of 52 files, and a Pikachu in every kind of save with boxes | [x] |
 
 ## Notes
+`mise run test` passes (1446 C# tests with 1 skipped because the pictures are not downloaded, 112 Kotlin tests), and
+`build-desktop` (Linux) and `build-android` succeed.
+
+Left of T007: trying it by hand on an Android device or emulator, and how long the search takes there (NFR-001).
+
+Details that differ from the plan (minor, same approach):
+- Not solved of the 52 files: four eggs, which are out of scope, a Nidoran♂ of generation 3 whose gender does not fit its PID, and a Meowstic with a wrong relearn move.
+- PKHeX.Core cannot be interrupted while it makes a Pokémon. Each one is made on its own thread, which is left behind after 500 ms. At most two of them may go on in the background; then the search goes on without conditions. It does not ask for what an encounter never gives (such as a hidden ability), which was the usual reason for not ending.
+- Closing the dialog hides the search but does not stop it. Other changes wait until it ends, 5 s at most.
+- The search may choose a higher level or another move to keep a Pokémon shiny. Both are marked in the list.
+- A Pokémon that is made again is met today.
+
+`StoringTests.Changes_are_fast_enough` failed once (206 ms, limit 100 ms) while the Kotlin tests ran at the same time. Without
+them it passed every time, also right after the tests of the search.

@@ -61,6 +61,8 @@ internal sealed record Nothing;
 [JsonSerializable(typeof(PokemonActionArgs))]
 [JsonSerializable(typeof(Result<PokemonState>))]
 [JsonSerializable(typeof(Result<PokemonChanged>))]
+[JsonSerializable(typeof(PokemonFixArgs))]
+[JsonSerializable(typeof(Result<PokemonFix>))]
 [JsonSerializable(typeof(Result<LegalMoves>))]
 [JsonSerializable(typeof(PokemonImportArgs))]
 [JsonSerializable(typeof(Result<PokemonImported>))]

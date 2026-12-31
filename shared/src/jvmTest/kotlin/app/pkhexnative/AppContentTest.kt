@@ -1,338 +1,223 @@
 package app.pkhexnative
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toAwtImage
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import app.pkhexnative.core.PkhexCore
-import app.pkhexnative.core.SlotRef
-import io.github.vinceglb.filekit.PlatformFile
-import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 import java.io.RandomAccessFile
-import javax.imageio.ImageIO
-import kotlin.io.path.createTempDirectory
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonPrimitive
 
-private val DESKTOP = DpSize(1000.dp, 700.dp)
-private val PHONE = DpSize(390.dp, 760.dp)
-
-/** Drives the real UI against the real PKHeX.Core library. */
+/** The three layouts, opening and exporting, undo, and what the app remembers. */
 @OptIn(ExperimentalTestApi::class)
-class AppContentTest {
-    private lateinit var state: AppState
-    private val folder = createTempDirectory("pkhex-native").toFile()
-    private var picked = File("")
-
-    @AfterTest
-    fun cleanUp() {
-        folder.deleteRecursively()
-    }
-
-    private fun ComposeUiTest.start(size: DpSize = DESKTOP) = setContent {
-        val scope = rememberCoroutineScope()
-        state = remember { AppState(PkhexCore(nativeBridge()), scope, desktopPlatform(folder.resolve("backups").toPath())) }
-        Box(Modifier.requiredSize(size).testTag("window")) {
-            AppContent(
-                state,
-                SystemDialogs(
-                    open = { state.open(PlatformFile(picked)) },
-                    exportSave = { name -> state.exportTo(PlatformFile(folder.resolve("exported-$name"))) },
-                    findSaves = { state.findSaves(PlatformFile(folder)) },
-                ),
-            )
-        }
-    }
-
-    private fun ComposeUiTest.pick(data: ByteArray) {
-        picked = folder.resolve("main").apply { writeBytes(data) }
-        if (state.save != null) onNodeWithText("Save").performClick()
-        onNodeWithText("Open save").performClick()
-    }
-
-    private fun ComposeUiTest.waitFor(text: String) =
-        waitUntil("\"$text\" is shown", 30_000) { onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
-
-    /** Text limited to one line hides the words that do not fit on it. */
-    private fun ComposeUiTest.assertFits(text: String) {
-        val layouts = mutableListOf<TextLayoutResult>()
-        onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout -> assertTrue(getLayout(layouts)) }
-        assertEquals(text, text.take(layouts.single().getLineEnd(0, visibleEnd = true)))
-    }
-
-    /** The fields of the editor, not its tabs. */
-    private fun ComposeUiTest.scrollable() = onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
-
-    private fun ComposeUiTest.screenshot(name: String) {
-        val file = File(System.getProperty("screenshots"), "$name.png").apply { parentFile.mkdirs() }
-        ImageIO.write(onNodeWithTag("window").captureToImage().toAwtImage(), "png", file)
-    }
-
+class AppContentTest : ScreenTest() {
     @Test
-    fun wideWindowShowsDetailsBesideTheBox() = runComposeUiTest {
+    fun aWideWindowHasTheListTheBoxAndThePokemon() = runScreenTest {
         start(DESKTOP)
-        pick(sample("black2.sav"))
-        waitFor("Sparky")
-        onNodeWithText("Black 2", substring = true).assertIsDisplayed()
+        onNodeWithText("Choose a Pokémon", substring = true).assertIsDisplayed()
+        choose("Slot 2:")
+        slot("Slot 2: Sparky").assertIsSelected()
+        onNodeWithText("Boxes").assertIsSelected()
+        for (text in listOf("Items", "Pokédex", "This file", "Stats", "Moves")) onNodeWithText(text).assertInside(DESKTOP)
+        onNodeWithText("More").assertDoesNotExist()
 
-        onNodeWithContentDescription("Sparky", substring = true).performClick()
-        waitFor("Save to box")
-        onNodeWithText("Box 1 (1/24)").assertIsDisplayed()
-        onNodeWithContentDescription("Sparky, Pikachu", substring = true).assertIsSelected()
-        screenshot("wide")
+        // The Pokémon stays while looking through the boxes.
+        press("Next box")
+        assertEquals(1, state.boxes.box!!.index)
+        assertEquals("Sparky", state.editor.pokemon!!.nickname)
 
-        // The editor stays open while looking through the boxes.
-        onNodeWithContentDescription("Next box").performClick()
-        waitFor("Box 2 (")
+        // The list stays in every editor and marks it.
+        click("Items")
+        onNode(hasText("Items") and hasClickAction() and hasText("Key items").not()).let { assertEquals("items", state.forms.current!!.editor) }
+        for (text in listOf("Boxes", "Pokédex", "This file")) onNodeWithText(text).assertInside(DESKTOP)
+        click("This file")
+        onNodeWithText("Open save").assertIsDisplayed()
+        onNodeWithText("This file").assertIsSelected()
+        click("Boxes")
+        assertEquals("Sparky", state.editor.pokemon!!.nickname)
+    }
+
+    @Test
+    fun aMediumWindowHasTheBarAndThePokemon() = runScreenTest {
+        start(TABLET)
+        choose("Slot 2:")
+        for (text in listOf("Boxes", "Items", "Trainer", "More", "Stats")) onNodeWithText(text).assertInside(TABLET)
+        slot("Slot 1:").assertIsDisplayed()
+        state.edit("pokedex")
+        settle()
+        for (text in listOf("Undo", "Redo", "Back")) onNodeWithContentDescription(text).assertIsDisplayed()
+        onNodeWithText("Export").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPhoneShowsOneThingAtATime() = runScreenTest {
+        start(PHONE)
+        for (text in listOf("Boxes", "Items", "Trainer", "More")) onNodeWithText(text).assertInside(PHONE)
+        choose("Slot 2:")
+        onNodeWithText("Boxes").assertDoesNotExist()
         onNodeWithText("Box 1, slot 2").assertIsDisplayed()
-        onNodeWithText("Close").performClick()
-        waitForIdle()
-        onNodeWithText("Save to box").assertDoesNotExist()
+        press("Back")
+        assertNull(state.editor.pokemon)
+
+        click("Trainer")
+        assertEquals("trainer", state.forms.current!!.editor)
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        click("More")
+        onNodeWithText("Which Pokémon were seen and caught").assertIsDisplayed()
+        onNodeWithText("Find something to edit").performTextReplacement("records")
+        settle()
+        click("Misc Edits")
+        assertEquals("misc", state.forms.current!!.editor)
+        onNodeWithText("More").assertIsSelected()
+        press("Back")
+        assertEquals(Place.More, state.place)
+        onNodeWithText("This file").performScrollTo()
+        click("This file")
+        onNodeWithText("Open save").assertIsDisplayed()
+        press("Back")
+        onNodeWithText("More").let { assertEquals(Place.More, state.place) }
     }
 
     @Test
-    fun narrowWindowShowsDetailsAsTheirOwnScreen() = runComposeUiTest {
-        start(PHONE)
-        pick(sample("brilliant-diamond.bin"))
-        waitFor("Sparky")
-        screenshot("narrow")
-        assertFits("Lv. 50")
-        assertFits("Brilliant Diamond")
-
-        onNodeWithContentDescription("Sparky", substring = true).performClick()
-        waitFor("Save to box")
-        onNodeWithText("Box 1 (", substring = true).assertDoesNotExist()
-        onNodeWithText("Illegal · Lv. 50 · Pikachu").assertIsDisplayed()
-        screenshot("editor-main")
-        onNodeWithContentDescription("Back").performClick()
-        waitFor("Box 1 (")
-    }
-
-    @Test
-    fun everyPageCanBeShownOnAPhone() = runComposeUiTest {
-        start(PHONE)
-        for (file in listOf("black2.sav", "brilliant-diamond.bin")) {
-            pick(sample(file))
-            if (file != "black2.sav") {
-                onNodeWithText("Boxes").performClick()
-                waitFor("Brilliant Diamond")
-            }
-            waitFor("Sparky")
-            onNodeWithContentDescription("Sparky", substring = true).performClick()
-            waitFor("Save to box")
-            for (page in state.editor.pokemon!!.pages) {
-                state.editor.showPage(page.id)
-                waitUntil(timeoutMillis = 30_000) { state.editor.pokemon?.page?.id == page.id && !state.loading }
-                waitForIdle()
-                screenshot("editor-${file.substringBefore('.')}-${page.id}")
-                scrollable().performScrollToIndex(0)
-            }
-            onNodeWithContentDescription("Back").performClick()
-            waitFor("Box 1 (")
+    fun aSaveWithoutBagHasNoItemsInTheBar() = runScreenTest {
+        start(PHONE, "battle-revolution.bin")
+        val ids = state.forms.available.editors.map { it.id }
+        for ((id, text) in listOf("items" to "Items", "trainer" to "Trainer")) {
+            assertEquals(id in ids, onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty(), text)
         }
+        onNodeWithText("More").assertIsDisplayed()
     }
 
     @Test
-    fun editsAndStoresAPokemon() = runComposeUiTest {
-        start(PHONE)
-        pick(sample("brilliant-diamond.bin"))
-        waitFor("Sparky")
-        onNodeWithContentDescription("Sparky", substring = true).performClick()
-        waitFor("Save to box")
-        onNodeWithText("Save to box").assertIsNotEnabled()
-
-        // Text that is still being typed is stored too.
-        onNodeWithText("Nickname").performTextReplacement("Bolt")
-        waitFor("Box 1, slot 2 · Edited")
-        onNodeWithText("Save to box").performClick()
-        waitUntil(timeoutMillis = 30_000) { state.save!!.dirty && !state.loading }
-        assertEquals("Bolt", state.pokemon[1].nickname)
-
-        // A long list can be searched.
-        onNodeWithText("Species").performClick()
-        waitFor("Search")
-        onNodeWithText("Search").performTextInput("raich")
-        screenshot("picker")
-        onNodeWithText("Raichu").performClick()
-        waitFor("Lv. 50 · Raichu")
-
-        // Moves that it can learn are marked.
-        onNodeWithText("Moves").performClick()
-        waitFor("Restore PP")
-        onNodeWithContentDescription("Move 1").performClick()
-        waitFor("Legal")
-        waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText("Legal")).fetchSemanticsNodes().size > 2 }
-        screenshot("picker-moves")
-        onNodeWithText("Cancel").performClick()
-
-        onNodeWithText("Stats").performClick()
-        waitFor("Best IVs")
-        onNodeWithContentDescription("Attack IV").performTextReplacement("31")
-        onNodeWithContentDescription("Defense IV").performClick()
-        waitUntil(timeoutMillis = 30_000) { state.editor.pokemon!!.dirty && !state.loading }
-        onNodeWithContentDescription("Attack IV").assertTextEquals("31")
-
-        onNodeWithContentDescription("Back").performClick()
-        waitFor("Discard the changes to Bolt?")
-        onNodeWithText("Discard").performClick()
-        waitFor("Box 1 (")
-        onNodeWithContentDescription("Bolt, Pikachu", substring = true).assertIsDisplayed()
-    }
-
-    @Test
-    fun suggestionsAreAppliedAfterAsking() = runComposeUiTest {
-        start(PHONE)
-        pick(sample("brilliant-diamond.bin"))
-        waitFor("Sparky")
-        state.editor.open(SlotRef.box(0, 0))
-        waitFor("Save to box")
-        state.editor.showPage("moves")
-        waitFor("Restore PP")
-        state.editor.set(state.editor.pokemon!!.page.sections.firstNotNullOf { it.table }.rows[0].cells[0]!!, JsonPrimitive(150)) // Splash
-        waitFor("Illegal · Lv")
-        state.editor.showPage("legality")
-        waitFor("Suggest moves")
-        screenshot("legality")
-        onNodeWithText("Suggest moves").performClick()
-        waitFor("Change the moves to")
-        onNodeWithText("Change").performClick()
-        waitFor("Legal · Lv")
-    }
-
-    @Test
-    fun anEmptySlotStartsANewPokemon() = runComposeUiTest {
-        start(PHONE)
-        pick(sample("black2.sav"))
-        waitFor("Sparky")
-        onNodeWithContentDescription("Slot 4: empty").performClick()
-        waitFor("Box 1, slot 4 · New")
-        onNodeWithText("Save to box").performClick()
-        waitUntil(timeoutMillis = 30_000) { state.pokemon.size == 3 }
-        waitForIdle()
-        onNodeWithText("Box 1, slot 4").assertIsDisplayed()
-    }
-
-    @Test
-    fun switchesBetweenBoxesAndSave() = runComposeUiTest {
-        start(PHONE)
-        pick(sample("black2.sav"))
-        waitFor("Sparky")
-        onNodeWithText("Save").performClick()
-        waitFor("Trainer")
-        onNodeWithText("Ash").assertIsDisplayed()
-        onNodeWithText("Boxes").performClick()
-        waitFor("Sparky")
-    }
-
-    @Test
-    fun legalityIsReadAloud() = runComposeUiTest {
-        start()
-        pick(sample("black2.sav"))
-        waitFor("Sparky")
-        onNodeWithContentDescription("Slot 2: Sparky, Pikachu, level 50, shiny, illegal").assertIsDisplayed()
-    }
-
-    @Test
-    fun showsAnErrorAndKeepsWorking() = runComposeUiTest {
-        start()
-        pick(ByteArray(1000))
+    fun showsAnErrorAndKeepsWorking() = runScreenTest {
+        launch()
+        open(ByteArray(1000))
         waitFor("only contains zeros")
-        onNodeWithText("Cancel").performClick()
-        waitForIdle()
+        click("Cancel")
         assertNull(state.prompt)
-
-        pick(sample("brilliant-diamond.bin"))
+        open(sample("brilliant-diamond.bin"))
         waitFor("Sparky")
-        pick(ByteArray(0))
+        open(ByteArray(0))
         waitFor("not a Pokémon save")
-        onNodeWithText("Cancel").performClick()
-        onNodeWithText("Boxes").performClick()
-        onNodeWithText("Sparky").assertIsDisplayed()
+        click("Cancel")
+        click("Boxes")
+        slot("Slot 2: Sparky").assertIsDisplayed()
     }
 
     @Test
-    fun refusesHugeFilesWithoutReadingThem() = runComposeUiTest {
-        start()
-        picked = folder.resolve("huge")
-        RandomAccessFile(picked, "rw").use { it.setLength(MAX_SAVE_BYTES + 1) } // takes no disk space
-        onNodeWithText("Open save").performClick()
+    fun refusesHugeFilesWithoutReadingThem() = runScreenTest {
+        launch()
+        picked = listOf(folder.resolve("huge"))
+        RandomAccessFile(picked.single(), "rw").use { it.setLength(MAX_SAVE_BYTES + 1) } // takes no disk space
+        click("Open save")
         waitFor("too large")
     }
 
     @Test
-    fun deletesUndoesAndExports() = runComposeUiTest {
+    fun changesAreExportedAndAreNotLostWithoutAsking() = runScreenTest {
         start(PHONE)
-        pick(sample("black2.sav"))
-        waitFor("Sparky")
         onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        choose("Slot 2:")
+        click("Delete")
+        waitFor("Not exported yet")
+        assertEquals(1, state.pokemon.size)
+        press("Undo")
+        onNodeWithText("Not exported yet").assertDoesNotExist()
+        assertEquals(2, state.pokemon.size)
+        press("Redo")
+        waitFor("Not exported yet")
 
-        onNodeWithContentDescription("Sparky", substring = true).performClick()
-        waitFor("Save to box")
-        scrollable().performScrollToNode(hasText("Delete from box"))
-        onNodeWithText("Delete from box").performClick()
-        waitFor("Changes not exported")
-        onNodeWithText("Sparky").assertDoesNotExist()
-        screenshot("changed")
-
-        onNodeWithContentDescription("Undo").performClick()
-        waitFor("Sparky")
-        onNodeWithText("Changes not exported").assertDoesNotExist()
-        onNodeWithContentDescription("Redo").performClick()
-        waitFor("Changes not exported")
-
-        onNodeWithText("Save").performClick()
-        screenshot("save")
-        onNodeWithText("Open save").performClick()
+        open(sample("black2.sav"))
         waitFor("Discard your changes?")
         screenshot("discard")
-        onNodeWithText("Cancel").performClick()
-
-        onNodeWithText("Export").performClick()
+        click("Cancel")
+        press("Back")
+        click("Export")
         waitFor("Your changes are in exported-main")
-        onNodeWithText("OK").performClick()
-        onNodeWithText("Changes not exported").assertDoesNotExist()
+        if (state.prompt != null) click("OK")
+        onNodeWithText("Not exported yet").assertDoesNotExist()
         assertTrue(folder.resolve("exported-main").exists())
+        open(sample("black2.sav"))
+        assertNull(state.prompt)
     }
 
     @Test
-    fun listsSavesInAFolder() = runComposeUiTest {
+    fun undoWorksForWhatIsBeingTypedToo() = runScreenTest {
+        start(DESKTOP)
+        click("Trainer Info")
+        onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        onNodeWithContentDescription("Money").performTextReplacement("1234")
+        onNodeWithContentDescription("Undo").assertIsEnabled()
+        press("Undo")
+        assertEquals("0", state.forms.form.text(state.forms.current!!.page.sections.flatMap { it.fields }.first { it.label == "Money" }))
+        assertTrue(!state.save!!.dirty)
+    }
+
+    @Test
+    fun thePlaceOfThePartyIsRemembered() {
+        runScreenTest {
+            start(PHONE)
+            assertTrue(top("Party 1:") < top("Slot 1:"))
+            press("Box menu")
+            screenshot("box-menu")
+            click("Move party below")
+            assertTrue(top("Party 1:") > top("Slot 30:"))
+            slot("Party 1:").assertInside(PHONE)
+            screenshot("party-below")
+            press("Box menu")
+            onNodeWithText("Move party above").assertIsDisplayed()
+        }
+        // After a restart, with another save
+        runScreenTest {
+            start(PHONE, "brilliant-diamond.bin")
+            assertTrue(top("Party 1:") > top("Slot 30:"))
+            press("Box menu")
+            click("Move party above")
+            assertTrue(top("Party 1:") < top("Slot 1:"))
+        }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.top(description: String) =
+        onNode(hasContentDescription(description, substring = true)).fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun listsSavesInAFolder() = runScreenTest {
         folder.resolve("black2.sav").writeBytes(sample("black2.sav"))
-        start(PHONE)
-        onNodeWithText("Find saves in a folder").performClick()
+        launch(PHONE)
+        click("Find saves in a folder")
         waitFor("Black 2 · Ash")
         screenshot("found")
-        onNodeWithText("Black 2 · Ash", substring = true).performClick()
+        onAllNodesWithText("Black 2 · Ash", substring = true).onLast().assertIsDisplayed()
+        click(onAllNodesWithText("Black 2 · Ash", substring = true).onLast().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text)
         waitFor("Sparky")
+        assertNotNull(state.save)
+    }
+
+    @Test
+    fun aNoticeGoesAwayByItself() = runScreenTest {
+        start(DESKTOP)
+        state.editor.open(app.pkhexnative.core.SlotRef.box(0, 1))
+        settle()
+        state.boxes.delete(app.pkhexnative.core.SlotRef.box(0, 1), "Sparky")
+        waitFor("Sparky was deleted.")
+        settle()
+        mainClock.advanceTimeBy(10_000)
+        waitForIdle()
+        onNodeWithText("Sparky was deleted.").assertDoesNotExist()
+        assertEquals(JsonPrimitive(1), JsonPrimitive(state.pokemon.size))
     }
 }

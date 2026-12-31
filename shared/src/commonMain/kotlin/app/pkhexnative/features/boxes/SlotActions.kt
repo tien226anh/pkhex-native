@@ -2,19 +2,15 @@ package app.pkhexnative.features.boxes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -22,12 +18,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -35,122 +32,184 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
+import app.pkhexnative.core.PokemonInfo
 import app.pkhexnative.core.PokemonPreview
+import app.pkhexnative.core.PokemonType
 import app.pkhexnative.core.SlotInfo
+import app.pkhexnative.features.pokemon.Hero
+import app.pkhexnative.features.pokemon.PokemonHero
+import app.pkhexnative.ui.Action
+import app.pkhexnative.ui.Icons
+import app.pkhexnative.ui.LinkRow
+import app.pkhexnative.ui.MenuEntry
 import app.pkhexnative.ui.Sprite
 import app.pkhexnative.ui.SpriteKind
+import app.pkhexnative.ui.ToolRow
 
-private class SlotAction(val label: String, val destructive: Boolean = false, val run: () -> Unit)
-
-private fun BoxState.actions(slot: SlotInfo): List<SlotAction> = listOfNotNull(
-    SlotAction(if (slot.pokemon == null) "New Pokémon" else "Edit") {
-        choose(null)
-        tap(slot)
-    }.takeIf { slot.editable },
-    SlotAction("Move to…") { carry(slot, copy = false) }.takeIf { slot.editable && slot.pokemon != null },
-    SlotAction("Copy to…") { carry(slot, copy = true) }.takeIf { slot.pokemon != null },
-    SlotAction("Import…") { import(slot) }.takeIf { slot.editable },
-    SlotAction("Export…") { export(slot) }.takeIf { slot.pokemon != null },
-    SlotAction("Delete", destructive = true) { delete(slot) }.takeIf { slot.editable && slot.pokemon != null },
-)
+private fun BoxState.actions(slot: SlotInfo): List<Action> {
+    val [at, editable] = slot.at to slot.editable
+    val name = slot.pokemon?.name ?: return if (!editable) emptyList() else listOf(
+        Action("Import a Pokémon", Icons.Import) { import(at) },
+        Action("Paste a Showdown set", Icons.Paste) { paste(at) },
+    )
+    return listOfNotNull(
+        Action("Edit", Icons.Edit) { edit(at) }.takeIf { editable },
+        Action("Move", Icons.Move) { carry(at, name, copy = false) }.takeIf { editable },
+        Action("Copy", Icons.Copy) { carry(at, name, copy = true) },
+        Action("Replace", Icons.Import) { import(at) }.takeIf { editable },
+        Action("Export", Icons.Export) { export(at, name) },
+        Action("Delete", Icons.Delete, destructive = true) { delete(at, name) }.takeIf { editable },
+    )
+}
 
 /** The actions beside a slot, for the mouse. */
 @Composable
-fun SlotMenu(state: BoxState, slot: SlotInfo) = DropdownMenu(expanded = true, onDismissRequest = { state.choose(null) }) {
-    state.actions(slot).forEach { action ->
-        DropdownMenuItem({ ActionLabel(action) }, action.run)
+fun SlotMenu(state: BoxState, slot: SlotInfo) =
+    DropdownMenu(expanded = true, onDismissRequest = { state.choose(null) }, shape = MaterialTheme.shapes.medium) {
+        state.actions(slot).forEach { MenuEntry(it) }
     }
-}
 
-/** The actions with the facts about the Pokémon above them, for touch. */
+/** Who the Pokémon is, what can be done with it, and then the details, for touch. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SlotSheet(state: BoxState, slot: SlotInfo) = ModalBottomSheet(
-    onDismissRequest = { state.choose(null) },
-    // Never half open, because the actions are at the bottom.
-    sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        state.preview?.takeIf { it.first == slot.at }?.let { (_, preview) ->
-            Preview(preview, Modifier.padding(horizontal = 16.dp))
-            HorizontalDivider(Modifier.padding(top = 12.dp))
-        }
-        state.actions(slot).forEach { action ->
-            DropdownMenuItem({ ActionLabel(action) }, action.run, Modifier.fillMaxWidth())
+fun SlotSheet(state: BoxState, slot: SlotInfo) {
+    val sheet = rememberBottomSheetState(
+        SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    ModalBottomSheet(onDismissRequest = { state.choose(null) }, sheetState = sheet, dragHandle = null) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            val preview = state.preview?.takeIf { it.first == slot.at }?.second
+            // What the slot knows is there at once, so that nothing moves when the rest arrives.
+            slot.pokemon?.let { PokemonHero(preview?.hero() ?: it.hero(problems = null)) }
+            ToolRow(state.actions(slot), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+            if (preview != null) {
+                if (preview.problems.isNotEmpty()) Problems(
+                    preview.problems,
+                    Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)
+                )
+                Details(preview, Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 }
 
+/** Closed at first, because the report can be long. */
 @Composable
-private fun ActionLabel(action: SlotAction) =
-    Text(action.label, color = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+private fun Problems(problems: List<String>, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.medium, MaterialTheme.colorScheme.errorContainer) {
+        Column {
+            LinkRow(
+                "Why it is not legal",
+                { open = !open },
+                about = if (open) null else problems.first(),
+                end = if (open) Icons.Up else Icons.Down
+            )
+            if (open) Lines(problems, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        }
+    }
+}
 
 /** The facts about a Pokémon while the mouse rests on it. The mouse cannot reach it, so it is never in the way. */
 @Composable
 fun PreviewPopup(preview: PokemonPreview) = Popup(remember { BesidePosition }) {
-    Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp, shadowElevation = 6.dp) {
-        Preview(preview, Modifier.widthIn(max = 340.dp).padding(12.dp))
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shadowElevation = 6.dp
+    ) {
+        Column(Modifier.width(340.dp)) {
+            PokemonHero(preview.hero())
+            Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
+                Details(preview)
+                if (preview.problems.isNotEmpty()) {
+                    Lines(preview.problems.take(MOST_PROBLEMS), color = MaterialTheme.colorScheme.error)
+                    val more = preview.problems.size - MOST_PROBLEMS
+                    if (more > 0) Text(
+                        "and $more more",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
     }
 }
 
 private object BesidePosition : PopupPositionProvider {
     private const val GAP = 8
 
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
         val right = anchorBounds.right + GAP
-        val x = if (right + popupContentSize.width <= windowSize.width) right else anchorBounds.left - GAP - popupContentSize.width
+        val x =
+            if (right + popupContentSize.width <= windowSize.width) right else anchorBounds.left - GAP - popupContentSize.width
         val y = anchorBounds.top.coerceAtMost(windowSize.height - popupContentSize.height)
         return IntOffset(x.coerceAtLeast(0), y.coerceAtLeast(0))
     }
 }
 
+private fun PokemonInfo.hero(problems: Int?, types: List<PokemonType> = emptyList(), ballSprite: String? = null, place: String? = null) =
+    Hero(name, listOfNotNull(species.takeIf { it != name }, "Level $level", place), sprite, ballSprite, shiny, types, legal, problems)
+
+private fun PokemonPreview.hero() = pokemon.hero(problems.size, types, ballSprite, place)
+
 @Composable
-private fun Preview(preview: PokemonPreview, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(8.dp)) {
-    val pokemon = preview.pokemon
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Sprite(SpriteKind.Pokemon, pokemon.sprite, Modifier.size(68.dp, 56.dp))
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    pokemon.name + if (pokemon.shiny) " ★" else "",
-                    Modifier.semantics {
-                        heading()
-                        if (pokemon.shiny) contentDescription = "${pokemon.name}, shiny"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                preview.ballSprite?.let { Sprite(SpriteKind.Ball, it, Modifier.padding(start = 6.dp).size(20.dp)) }
-            }
-            val legality = when (pokemon.legal) {
-                true -> "Legal"
-                false -> "Illegal"
-                null -> null
-            }
-            Text(listOfNotNull(legality, "Lv. ${pokemon.level}", pokemon.species).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-            Text(preview.place, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    Lines(preview.details)
-    if (preview.moves.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            preview.moves.forEach { move ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Sprite(SpriteKind.Type, move.typeId.toString().padStart(2, '0'), Modifier.size(18.dp))
-                    Text(
-                        listOfNotNull(move.name, move.type, "illegal".takeIf { !move.legal && pokemon.legal != null }).joinToString(" · "),
-                        Modifier.padding(start = 6.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+private fun Details(preview: PokemonPreview, modifier: Modifier = Modifier) =
+    Column(modifier, Arrangement.spacedBy(10.dp)) {
+        if (preview.moves.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                preview.moves.forEach { move ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Sprite(SpriteKind.Type, move.typeId.toString().padStart(2, '0'), Modifier.size(20.dp))
+                        Text(
+                            move.name,
+                            Modifier.padding(horizontal = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (!move.legal && preview.pokemon.legal != null) {
+                            Text(
+                                "Illegal",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        } else {
+                            Text(
+                                move.type,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
             }
         }
+        Lines(preview.details)
+        Lines(preview.encounter, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (preview.problems.isNotEmpty()) Lines(preview.problems, Modifier.width(320.dp))
-    Lines(preview.encounter)
-}
 
 @Composable
-private fun ColumnScope.Lines(lines: List<String>, modifier: Modifier = Modifier) {
+private fun Lines(
+    lines: List<String>,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface
+) {
     if (lines.isEmpty()) return
-    Column(modifier) { lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) } }
+    Column(modifier, Arrangement.spacedBy(2.dp)) {
+        lines.forEach {
+            Text(
+                it,
+                color = color,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
 }
+
+/** The popup cannot be scrolled. The report is in the editor. */
+private const val MOST_PROBLEMS = 3

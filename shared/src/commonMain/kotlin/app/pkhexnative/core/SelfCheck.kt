@@ -30,10 +30,9 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
     check(!undo(changed).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the save." }
 
     // PKHeX finds ribbons through reflection.
-    val ribbons = loadPokemon(save, SlotRef.box(0, 1), "ribbons").page.sections.sumOf { it.fields.size }
+    val ribbons = checkNotNull(loadPokemon(save, SlotRef.box(0, 1), "ribbons").page).sections.sumOf { it.fields.size }
     check(ribbons > 50) { "Only $ribbons ribbons were found." }
-    setField(save, "main", "nickname", JsonPrimitive("Bolt"))
-    val stored = storePokemon(save, "main").save
+    val stored = setField(save, PokemonState.CARD, "nickname", JsonPrimitive("Bolt")).save
     check(pokemon(stored)[1].nickname == "Bolt") { "Editing did not work." }
     check(!undo(stored).dirty && export(save, "main").data.contentEquals(sampleSave)) { "Undo did not restore the Pokémon." }
 
@@ -63,9 +62,9 @@ fun PkhexCore.selfCheck(sampleSave: ByteArray): String {
 
     openSaveEditor(save, "items")
     runSaveAction(save, PageView("0"), "giveAll")
-    commitSaveEditor(save)
+    closeSaveEditor(save)
     check((openSaveEditor(save, "items").page.found ?: 0) > 20) { "A save editor did not work." }
-    cancelSaveEditor(save)
+    closeSaveEditor(save)
     closeSave(save)
     return "PKHeX ${check.pkhexVersion}, ${save.game} read"
 }

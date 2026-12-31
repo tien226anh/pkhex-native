@@ -17,7 +17,7 @@ public class PokemonRulesTests
     public static TheoryData<GameVersion> AllGames => [.. Games];
 
     /// <summary>Slot 0 has a legal Pokémon, slot 1 an illegal shiny Pikachu, the rest is empty.</summary>
-    private static int OpenSample(GameVersion version)
+    internal static int OpenSample(GameVersion version)
     {
         // PKHeX's own blank saves cannot be written for most games.
         var type = version.SaveFileType;
@@ -30,8 +30,8 @@ public class PokemonRulesTests
         return Open(blank.Write().ToArray(), "main", choice);
     }
 
-    private static int Reopen(int save, bool includeEditor = false) =>
-        Open(Export(save, includeEditor: includeEditor).Data, "main", Sessions.Get(save).Opened.Choice);
+    private static int Reopen(int save) =>
+        Open(Export(save).Data, "main", Sessions.Get(save).Opened.Choice);
 
     private static PKM Stored(int save, int slot) => Sessions.Get(save).Save.GetBoxSlotAtIndex(0, slot);
 
@@ -45,7 +45,7 @@ public class PokemonRulesTests
             var state = Load(save, slot);
             foreach (var page in Pages(state))
                 Page(save, page);
-            Assert.False(Store(save).GetProperty("pokemon").GetProperty("dirty").GetBoolean());
+            Set(save, "main", "level", state.GetProperty("level").GetInt32()); // the same as before
         }
         Assert.False(Info(save).GetProperty("canUndo").GetBoolean());
         Assert.Equal(before, Export(save).Data);
@@ -62,10 +62,7 @@ public class PokemonRulesTests
         Set(save, "main", "level", 42);
         Set(save, "stats", "iv.atk", 7);
         Set(save, "moves", "move0", (int)Move.ThunderWave);
-        Assert.False(Info(save).GetProperty("dirty").GetBoolean()); // not before it is stored
-        Assert.True(Page(save, "main").GetProperty("dirty").GetBoolean());
-        var stored = Store(save);
-        Assert.True(stored.GetProperty("save").GetProperty("dirty").GetBoolean());
+        Assert.True(Dirty(Info(save)));
 
         var again = Reopen(save);
         var main = Load(again, 1);
@@ -75,8 +72,11 @@ public class PokemonRulesTests
         Assert.Equal(neighbour, Stored(again, 0).Data.ToArray());
         Close(again);
 
-        // Storing is one step to undo.
+        // Every change is a step to undo.
         Undo(save);
+        Assert.Equal((false, 7), (Stored(save, 1).Move1 == (int)Move.ThunderWave, Stored(save, 1).IV_ATK));
+        for (var i = 0; i < 3; i++)
+            Undo(save);
         Assert.Equal("Sparky", Stored(save, 1).Nickname);
         Redo(save);
         Assert.Equal("Bolt", Stored(save, 1).Nickname);
@@ -90,8 +90,7 @@ public class PokemonRulesTests
         var state = Load(save, 5);
         Assert.True(state.GetProperty("isNew").GetBoolean());
         Set(save, "main", "species", (int)Species.Pikachu);
-        Assert.Equal(0, Stored(save, 5).Species);
-        var stored = Store(save).GetProperty("pokemon");
+        var stored = Page(save, "main");
         Assert.False(stored.GetProperty("isNew").GetBoolean());
 
         // Some games keep their boxes without gaps.
@@ -119,7 +118,12 @@ public class PokemonRulesTests
             foreach (var choice in form.GetProperty("options").EnumerateArray().Take(4))
             {
                 var value = choice.GetProperty("value").GetInt32();
-                Assert.Equal($"{value}", Value(Set(save, "main", "form", value), "form"));
+                var reply = TrySet(save, "main", "form", value);
+                // These lose their form in the boxes of Generation 6.
+                if (version == GameVersion.OR && value > 0 && (Species)species is Species.Furfrou or Species.Hoopa)
+                    Assert.Contains("party", reply.GetProperty("error").GetProperty("message").GetString());
+                else
+                    Assert.Equal($"{value}", Value(Ok(reply), "form"));
             }
         }
         Close(save);
@@ -146,6 +150,20 @@ public class PokemonRulesTests
             Assert.Equal($"{nature}", Value(state, "nature"));
             state = Act(save, "main", "notShiny");
             Assert.False(state.GetProperty("shiny").GetBoolean());
+        }
+        Close(save);
+    }
+
+    [Theory, MemberData(nameof(PokemonEditorTests.AllTypes), MemberType = typeof(PokemonEditorTests))]
+    public void A_new_Pokemon_is_named_after_its_species(SaveFileType type)
+    {
+        var save = PokemonEditorTests.OpenBlank(type);
+        Sessions.Get(save).Save.OT = "ASH"; // without a trainer, PKHeX takes the ones of generation 1 for Korean
+        Load(save, 0);
+        foreach (var species in new[] { Species.Pikachu, Species.Eevee })
+        {
+            var name = Value(Set(save, "main", "species", (int)species), "nickname")!;
+            Assert.False(SpeciesName.IsNicknamedAnyLanguage((ushort)species, name, Sessions.Get(save).Save.Context), $"{species} is named {name}");
         }
         Close(save);
     }
@@ -221,7 +239,7 @@ public class PokemonRulesTests
             var save = OpenSample(version);
             var state = Load(save, 0, page);
             Close(save);
-            return state.GetProperty("page").GetProperty("id").GetString() == page ? [.. Fields(state).Keys] : [];
+            return state.TryGetProperty("page", out var open) && open.ValueKind != JsonValueKind.Null ? [.. Fields(state).Keys] : [];
         }
         var red = Ids(GameVersion.YW, "main");
         Assert.All(["nature", "ability", "item", "gender", "friendship", "egg", "pid", "form"], id => Assert.DoesNotContain(id, red));
@@ -312,34 +330,16 @@ public class PokemonRulesTests
     }
 
     [Fact]
-    public void The_recovery_copy_has_the_unfinished_edit()
-    {
-        var save = OpenSample(GameVersion.SW);
-        Load(save, 1);
-        Set(save, "main", "nickname", "Bolt");
-        var open = Reopen(save, includeEditor: true);
-        Assert.Equal("Bolt", Stored(open, 1).Nickname);
-        Close(open);
-        open = Reopen(save);
-        Assert.Equal("Sparky", Stored(open, 1).Nickname);
-        Close(open);
-        Assert.Equal("Sparky", Stored(save, 1).Nickname);
-        Assert.False(Info(save).GetProperty("canUndo").GetBoolean());
-        Close(save);
-    }
-
-    [Fact]
     public void A_locked_slot_is_not_written()
     {
         var save = OpenSample(GameVersion.UM);
         var team = Sessions.Get(save).Save;
         ((SAV7)team).BoxLayout.TeamSlots[0] = 1;
         ((SAV7)team).BoxLayout.SetIsTeamLocked(0, true);
-        var state = Load(save, 1);
-        Set(save, "main", "nickname", "Bolt");
-        Assert.Equal("slot_locked", ErrorCode(Call("pokemon.store", $$"""{"save":{{save}}}""")));
+        Load(save, 1);
+        Assert.Equal("slot_locked", ErrorCode(TrySet(save, "main", "nickname", "Bolt")));
         Assert.Equal("Sparky", Stored(save, 1).Nickname);
-        Assert.Equal("Bolt", Value(Page(save, "main"), "nickname")); // the edit is not lost
+        Assert.Equal("Sparky", Value(Page(save, "main"), "nickname")); // shows what is really there
         Close(save);
     }
 

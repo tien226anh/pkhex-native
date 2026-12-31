@@ -10,7 +10,16 @@ namespace PkhexBridge;
 /// <param name="Lists">Options that several fields of the page share, by the name in <see cref="FormField.List"/>.</param>
 internal sealed record FormPage(
     string Id, IReadOnlyList<FormSection> Sections, string? Title = null, string? Parent = null, int? Found = null,
-    IReadOnlyDictionary<string, IReadOnlyList<FormOption>>? Lists = null);
+    IReadOnlyDictionary<string, IReadOnlyList<FormOption>>? Lists = null)
+{
+    /// <summary>
+    /// Whether a field shows this value. After setting it, some do not: a choice such as "Add an item" does something
+    /// each time instead.
+    /// </summary>
+    public bool Shows(string field, JsonElement value) => Sections
+        .SelectMany(section => section.Fields.Concat(section.Table?.Rows.SelectMany(row => row.Cells).OfType<FormField>() ?? []))
+        .FirstOrDefault(shown => shown.Id == field)?.Value?.ToString() == value.ToString();
+}
 
 /// <summary>Which part of a long page to show.</summary>
 internal sealed record FormView(string Search = "", int Limit = FormView.DefaultLimit)
@@ -26,13 +35,15 @@ internal sealed record FormTable(IReadOnlyList<string> Columns, List<FormRow> Ro
 
 /// <param name="Cells">One per column. Null leaves a gap.</param>
 /// <param name="Picture">Folder and name of a picture, for example "item/4".</param>
-internal sealed record FormRow(string Label, IReadOnlyList<FormField?> Cells, string? Picture = null);
+/// <param name="Trend">"up" or "down" if something raises or lowers this row, for example a nature.</param>
+internal sealed record FormRow(string Label, IReadOnlyList<FormField?> Cells, string? Picture = null, string? Trend = null);
 
 /// <param name="Kind">
 /// info, int, text, hex, bool, choice, date, time, page for a link to the page in <paramref name="Value"/>, or picture
 /// for a PNG file as base 64. The user can tap a picture unless it is disabled: that sets the number of the pixel,
 /// counted from the left of the first line.
 /// </param>
+/// <param name="Max">The highest number allowed. For info: the value is a number, and this is the end of its scale.</param>
 /// <param name="Display">The name of the value, for choices, or an explanation of it.</param>
 /// <param name="List">The name of a list with the options: one of the page, or one to fetch. Short ones are in <paramref name="Options"/>.</param>
 /// <param name="Characters">Special characters of the game, by code point. Some have no picture outside the game, only a name.</param>
@@ -151,6 +162,9 @@ internal sealed class FormBuilder(Func<string, IReadOnlyList<ComboItem>> getList
     }
 
     public static FormField Info(string id, string label, string text) => new(id, label, "info", text);
+
+    /// <summary>A number on a scale from 0 to <paramref name="max"/>.</summary>
+    public static FormField Meter(string id, string label, int value, int max) => Info(id, label, $"{value}") with { Max = max };
 
     /// <summary>A link to another page.</summary>
     public static FormField Link(string page, string label, string? display = null, string? picture = null, string? mark = null) =>

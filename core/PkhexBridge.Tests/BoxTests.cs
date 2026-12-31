@@ -26,7 +26,6 @@ public class BoxTests
             Load(save, i % 3);
             Set(save, "main", "species", species[i]);
             Set(save, "main", "level", 20 + i);
-            Store(save);
             if (i == 2 && Data(save) is not SAV7b && Data(save).BoxCount > 1) // there, all boxes are one list
             {
                 for (var slot = 0; slot < 3; slot++)

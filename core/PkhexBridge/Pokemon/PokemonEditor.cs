@@ -3,16 +3,30 @@ using PKHeX.Core;
 namespace PkhexBridge;
 
 /// <summary>
-/// Edits a copy of one Pokémon. The rules follow PKHeX's own editor (PKMEditor.cs and StatEditor.cs in
-/// PKHeX.WinForms), including what else changes along with a field. Each page is in its own file.
+/// Edits one Pokémon. Every change is stored in the save at once. The rules follow PKHeX's own editor (PKMEditor.cs and
+/// StatEditor.cs in PKHeX.WinForms), including what else changes along with a field. Each page is in its own file.
 /// </summary>
 internal sealed partial class PokemonEditor
 {
+    private static int _editors;
+
     private readonly Session _session;
+    private readonly int _id = ++_editors;
     private SlotRef _at;
     private bool _isNew;
-    private byte[] _stored;
     private PKM _pk;
+
+    /// <summary>
+    /// The Pokémon as the user edited it, if storing it changed something else, as when it now counts as traded. That
+    /// is always worked out from here, so that several edits have the same result as one.
+    /// </summary>
+    private PKM? _own;
+
+    /// <summary>The original trainer when the Pokémon was opened.</summary>
+    private readonly string _firstTrainer;
+
+    /// <summary>The state before the last change, for when another change of the same field replaces it.</summary>
+    private Snapshot? _before;
 
     /// <summary>Whether the original trainer or anything about the latest other trainer was edited.</summary>
     private bool _trainerChanged;
@@ -22,14 +36,18 @@ internal sealed partial class PokemonEditor
     private LegalityAnalysis? _legality;
 
     /// <summary>Suggestions are partly random, so the ones that were shown are kept until the Pokémon changes.</summary>
-    private ushort[]? _suggestedMoves;
-    private ushort[]? _suggestedRelearnMoves;
-    private byte? _suggestedBall;
+    private Suggestions _suggested = new();
 
-    private void Forget() => (_legality, _suggestedMoves, _suggestedRelearnMoves, _suggestedBall) = (null, null, null, null);
+    private sealed class Suggestions
+    {
+        public ushort[]? Moves { get; set; }
+        public ushort[]? RelearnMoves { get; set; }
+        public byte? Ball { get; set; }
+    }
 
-    /// <param name="imported">Shown as an edit of what is in the slot now.</param>
-    public PokemonEditor(Session session, SlotRef at, PKM? imported = null)
+    private void Forget() => (_legality, _suggested) = (null, new Suggestions());
+
+    public PokemonEditor(Session session, SlotRef at)
     {
         (_session, _at) = (session, at);
         _pk = SlotAccess.Read(session.Save, at).Clone();
@@ -46,13 +64,19 @@ internal sealed partial class PokemonEditor
         }
         if (!_pk.PartyStatsPresent)
             UpdateStats(); // most games do not store them in boxes
-        _stored = GetContent();
-        if (imported is null)
-            return;
-        _pk = imported.Clone();
-        _trainerChanged = _handlerChanged = true; // both were settled when it was imported
-        if (!_pk.PartyStatsPresent)
-            UpdateStats();
+        _firstTrainer = GetTrainer(_pk);
+    }
+
+    /// <summary>Puts a Pokémon from outside in a slot, as one step to undo, and opens it.</summary>
+    public static PokemonEditor Import(Session session, SlotRef at, PKM imported)
+    {
+        var editor = new PokemonEditor(session, at) { _pk = imported.Clone(), _isNew = true };
+        editor._trainerChanged = editor._handlerChanged = true; // both were settled when it was imported
+        if (!editor._pk.PartyStatsPresent)
+            editor.UpdateStats();
+        editor.Store(null, changed: true);
+        editor._trainerChanged = editor._handlerChanged = false;
+        return editor;
     }
 
     /// <summary>A Pokémon of the save's trainer that has no species yet.</summary>
@@ -67,12 +91,12 @@ internal sealed partial class PokemonEditor
     }
 
     /// <summary>Changes the Pokémon to the first Showdown set in a text.</summary>
-    public PokemonImported Import(string page, string text)
+    public PokemonImported Import(string? open, string text)
     {
         var lines = ShowdownText.Split(text).FirstOrDefault() ?? throw new BridgeException("invalid_set", "There is no Showdown set in this text.");
         List<string> notes = [];
-        var state = Change(page, _ => notes = ShowdownText.Apply(Save, _pk, lines));
-        return new PokemonImported(state, notes);
+        Change(Card, _ => notes = ShowdownText.Apply(Save, _pk, lines));
+        return new PokemonImported(SaveMethods.Describe(_session), Describe(open), notes);
     }
 
     private SaveFile Save => _session.Save;
@@ -80,14 +104,16 @@ internal sealed partial class PokemonEditor
     private byte Format => _pk.Format;
     private LegalityAnalysis Legality => _legality ??= new LegalityAnalysis(_pk, Save.Personal, SlotAccess.GetStorageType(Save, _at));
 
-    public bool Dirty => !GetContent().AsSpan().SequenceEqual(_stored);
-
     /// <summary>Everything that is stored. Old formats keep names and the egg flag apart from the rest.</summary>
-    private byte[] GetContent() =>
+    private static byte[] GetContent(PKM pk) =>
     [
-        .. _pk.Data, .. _pk.NicknameTrash, .. _pk.OriginalTrainerTrash, _pk.IsEgg ? (byte)1 : (byte)0,
-        .. BitConverter.GetBytes(_pk is IShadowCapture shadow ? shadow.Purification : 0),
+        .. pk.Data, .. pk.NicknameTrash, .. pk.OriginalTrainerTrash, pk.IsEgg ? (byte)1 : (byte)0,
+        .. BitConverter.GetBytes(pk is IShadowCapture shadow ? shadow.Purification : 0),
     ];
+
+    private static bool IsSame(PKM a, PKM b) => GetContent(a).AsSpan().SequenceEqual(GetContent(b));
+
+    private static string GetTrainer(PKM pk) => $"{pk.ID32} {pk.OriginalTrainerName}";
 
     /// <summary>Stadium 2 does not store which letters a name uses, and PKHeX can guess wrong.</summary>
     private static void MatchLanguage(SK2 pk, bool japanese)
@@ -99,14 +125,12 @@ internal sealed partial class PokemonEditor
 
     private List<PageInfo> GetPages()
     {
-        List<PageInfo> pages = [new("main", "Main")];
+        List<PageInfo> pages = [new("main", "Details"), new("stats", "More stats"), new("moves", "More moves")];
         if (Format >= 2)
-            pages.Add(new("met", "Met"));
-        pages.Add(new("stats", "Stats"));
-        pages.Add(new("moves", "Moves"));
-        if (Format >= 3)
-            pages.Add(new("cosmetic", "Cosmetic"));
+            pages.Add(new("met", "Origin"));
         pages.Add(new("trainer", "Trainer"));
+        if (Format >= 3)
+            pages.Add(new("cosmetic", "Looks"));
         pages.Add(new("legality", "Legality"));
 
         pages.Add(new("text", "Special text", "main"));
@@ -127,11 +151,12 @@ internal sealed partial class PokemonEditor
 
     private FormBuilder Create(string page)
     {
-        if (!GetPages().Exists(info => info.Id == page))
+        if (page != Card && !GetPages().Exists(info => info.Id == page))
             throw new BridgeException("invalid_page", "This Pokémon does not have that page.");
         var form = new FormBuilder(Lists.Get);
         Action<FormBuilder> add = page switch
         {
+            Card => AddCard,
             "main" => AddMain,
             "met" => AddMet,
             "stats" => AddStats,
@@ -151,44 +176,133 @@ internal sealed partial class PokemonEditor
         return form;
     }
 
-    public PokemonState Describe(string? page)
+    /// <param name="open">The page to show besides the card.</param>
+    public PokemonState Describe(string? open)
     {
-        page ??= "main";
-        // A change of species can take away the page that is shown.
         var pages = GetPages();
-        if (!pages.Exists(info => info.Id == page))
-            page = "main";
-        return new PokemonState(_at, SlotAccess.Describe(_at), _isNew, Dirty, _pk.Species, SlotMethods.GetSpeciesName(_pk), _pk.Nickname, _pk.CurrentLevel, _pk.IsShiny, _pk.IsEgg,
-            Legality.Valid, pages, Create(page).Build(page));
+        for (var i = 0; i < pages.Count; i++)
+            pages[i] = pages[i] with { Summary = Summarize(pages[i].Id) };
+        // A change of species can take away the page that is shown.
+        if (!pages.Exists(info => info.Id == open))
+            open = null;
+        var card = Create(Card);
+        var issue = GetIssue(card);
+        return new PokemonState(_at, SlotAccess.Describe(_at), _isNew, _pk.Species, SlotMethods.GetSpeciesName(_pk), _pk.Nickname, _pk.CurrentLevel, _pk.IsShiny, _pk.IsEgg,
+            Legality.Valid, Legality.Valid ? 0 : Lines(Legality.Report()).Length, SpriteName.Get(_pk, Save), TypeInfo.Get(Save, _pk),
+            GenderName, issue, pages, card.Build(Card), open is null ? null : Create(open).Build(open));
     }
 
-    /// <summary>Applies one change. If it fails, nothing changes.</summary>
-    public PokemonState Change(string page, Action<FormBuilder> change)
+    /// <summary>All that an edit can change. The Pokémon in it are never modified.</summary>
+    private sealed record Snapshot(PKM Pokemon, PKM? Own, SlotRef At, bool IsNew, bool TrainerChanged, bool HandlerChanged, Suggestions Suggested);
+
+    private Snapshot Remember() => new(_pk.Clone(), _own?.Clone(), _at, _isNew, _trainerChanged, _handlerChanged, _suggested);
+
+    private void Restore(Snapshot memory)
     {
-        var before = _pk.Clone();
+        (_pk, _own, _at, _isNew, _trainerChanged, _handlerChanged, _suggested) =
+            (memory.Pokemon.Clone(), memory.Own?.Clone(), memory.At, memory.IsNew, memory.TrainerChanged, memory.HandlerChanged, memory.Suggested);
+        _legality = null;
+    }
+
+    /// <summary>Makes one change and stores it. If either fails, nothing changes.</summary>
+    /// <param name="field">The field that is changed. Changing it again directly afterwards replaces this change.</param>
+    public void Change(string page, Action<FormBuilder> change, string? field = null)
+    {
+        var step = field is null ? null : $"pokemon {_id} {field}";
+        var now = Remember();
+        var before = _before is not null && _session.History.Replaces(step) ? _before : now;
         try
         {
-            change(Create(page));
-            if (SharesPid && PIDVerifier.GetTransferEC(_pk, out var ec))
-                _pk.EncryptionConstant = ec;
-            UpdateStats();
-            UpdateSize();
-            _pk.RefreshChecksum();
-            var data = GetEncrypted(_pk);
-            if (!GetEncrypted(_pk.Clone()).SequenceEqual(data))
-            {
-                // PKHeX takes some bytes that are normally zero as a sign of encryption and would scramble the Pokémon.
-                throw new BridgeException("invalid_value", "With this value the Pokémon could not be read again.");
-            }
-            Forget();
-            return Describe(page);
+            // Also work out the rest for the state before, so that only what the user changed counts.
+            Restore(before with { Pokemon = before.Own ?? before.Pokemon });
+            Complete();
+            var unchanged = _pk;
+            Restore(before);
+            Apply(page, change);
+            var changed = before.IsNew || !IsSame(unchanged, _pk);
+            if (Store(step, changed))
+                _before = before;
+            else
+                Restore(before);
         }
         catch
         {
-            _pk = before;
-            Forget();
+            Restore(now);
             throw;
         }
+    }
+
+    /// <summary>Does something that is always a step of its own.</summary>
+    public void Run(string page, string action) => Change(page, form =>
+    {
+        // On the card, these are only there while there is a problem.
+        _ = page != Card ? null : action switch
+        {
+            "suggestMoves" => SuggestMoves(form),
+            "suggestRelearn" => SuggestRelearnMoves(form),
+            "suggestBall" => SuggestBall(form),
+            "suggestMet" => SuggestMet(form),
+            _ => null,
+        };
+        form.Run(action);
+    });
+
+    /// <summary>What a change would do. It is not stored.</summary>
+    public PokemonState Preview(string page, Action<FormBuilder> change, string? open)
+    {
+        var now = Remember();
+        try
+        {
+            Apply(page, change);
+            return Describe(open);
+        }
+        finally
+        {
+            Restore(now);
+        }
+    }
+
+    private void Apply(string page, Action<FormBuilder> change)
+    {
+        var (shown, handlerChanged) = (_pk, _handlerChanged);
+        if (_own is not null)
+        {
+            _pk = _own.Clone();
+            _legality = null;
+        }
+        try
+        {
+            change(Create(page));
+        }
+        catch (BridgeException e) when (_own is not null && e.Code is "invalid_field" or "invalid_action")
+        {
+            _handlerChanged = !handlerChanged; // this only exists because of the latest trainer
+        }
+        if (_own is not null && _handlerChanged != handlerChanged)
+        {
+            // From now on the latest trainer is what the user chose, no longer what follows from the original one.
+            (_pk, _own, _legality) = (shown, null, null);
+            change(Create(page));
+            _handlerChanged = true;
+        }
+        Complete();
+        var data = GetEncrypted(_pk);
+        if (!GetEncrypted(_pk.Clone()).SequenceEqual(data))
+        {
+            // PKHeX takes some bytes that are normally zero as a sign of encryption and would scramble the Pokémon.
+            throw new BridgeException("invalid_value", "With this value the Pokémon could not be read again.");
+        }
+        Forget();
+    }
+
+    /// <summary>Works out everything that follows from the rest.</summary>
+    private void Complete()
+    {
+        if (SharesPid && PIDVerifier.GetTransferEC(_pk, out var ec))
+            _pk.EncryptionConstant = ec;
+        UpdateStats();
+        UpdateSize();
+        _pk.RefreshChecksum();
     }
 
     /// <summary>The part of the data that newer formats encrypt, which starts after the PID and the checksum.</summary>
@@ -240,52 +354,50 @@ internal sealed partial class PokemonEditor
         return pk;
     }
 
-    /// <summary>Puts the Pokémon in its slot as one undo step.</summary>
-    public void Store()
+    /// <summary>Puts the Pokémon in its slot. Returns false if there is nothing to store.</summary>
+    /// <param name="step">See <see cref="History.TryEdit"/>.</param>
+    /// <param name="changed">Whether the Pokémon differs from the one before the step.</param>
+    private bool Store(string? step, bool changed)
     {
-        if (!Dirty && !_isNew)
-            return;
         var pk = Finish();
         int? box = _at.Area == SlotAccess.Box ? _at.Group : null;
         var at = _at;
         PKM? stored = null;
-        _session.History.Edit(box, save =>
+        var isStored = _session.History.TryEdit(box, save =>
         {
-            at = WriteTo(save, pk);
+            if (!changed)
+                return false;
+            at = WriteTo(save, pk, SlotAccess.Read(save, at));
             stored = SlotAccess.Read(save, at);
-        });
+            return true;
+        }, step);
+        if (!isStored)
+            return false;
         _at = SlotAccess.Find(Save, at, stored!);
         _session.Box = box is null ? _session.Box : _at.Group;
         // PKHeX may adapt the Pokémon to the save, so show what is really there.
         _pk = SlotAccess.Read(Save, _at).Clone();
-        (_stored, _isNew) = (GetContent(), false);
+        if (!_pk.PartyStatsPresent)
+            UpdateStats();
+        _own = IsSame(_pk, pk) ? null : pk;
+        _isNew = false;
         Forget();
-        _trainerChanged = _handlerChanged = false;
+        return true;
     }
 
-    /// <summary>For the recovery copy: a save with the unfinished edit already in its slot, or null if it cannot be stored yet.</summary>
-    /// <param name="save">The save to put it in, by default the open one.</param>
-    public SaveFile? StoreInCopy(SaveFile? save = null)
+    /// <param name="replaced">What is in the slot now.</param>
+    private SlotRef WriteTo(SaveFile save, PKM pk, PKM replaced)
     {
-        try
-        {
-            var copy = History.Copy(save ?? Save);
-            WriteTo(copy, Finish());
-            return copy;
-        }
-        catch (BridgeException)
-        {
-            return null; // the rest of the save still needs its recovery copy
-        }
-    }
-
-    private SlotRef WriteTo(SaveFile save, PKM pk)
-    {
+        var flags = EntityImportFlags.Condition | EntityImportFlags.Checksum;
         // By default PKHeX makes the trainer of the save the latest one, as if the Pokémon had just been traded.
         // For one that is already here, that would undo what was edited.
-        var flags = EntityImportFlags.Condition | EntityImportFlags.Checksum | EntityImportFlags.Dex | EntityImportFlags.Records;
-        if (Format < 6 || (_trainerChanged && !_handlerChanged))
+        if (Format < 6 || (_trainerChanged && !_handlerChanged && GetTrainer(pk) != _firstTrainer))
             flags |= EntityImportFlags.Adapt;
+        // Every write with this counts as one more Pokémon caught, hatched or traded.
+        if (_isNew)
+            flags |= EntityImportFlags.Records;
+        if (_isNew || !HasSameDexEntry(pk, replaced))
+            flags |= EntityImportFlags.Dex;
         var stored = pk.Clone();
         var at = SlotAccess.Write(save, _at, stored, EntityImportSettings.FromFlags(flags));
 
@@ -294,4 +406,8 @@ internal sealed partial class PokemonEditor
         stored.Status_Condition = pk.Status_Condition;
         return SlotAccess.Write(save, at, stored, EntityImportSettings.FromFlags(EntityImportFlags.Checksum));
     }
+
+    private static bool HasSameDexEntry(PKM a, PKM b) =>
+        a.Species == b.Species && a.Form == b.Form && a.Gender == b.Gender && a.IsShiny == b.IsShiny && a.Language == b.Language
+        && a.IsEgg == b.IsEgg && a.PID == b.PID;
 }

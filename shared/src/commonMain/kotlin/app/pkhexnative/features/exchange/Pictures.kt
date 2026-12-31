@@ -8,9 +8,18 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /** Whether a file is a picture, by its first bytes: PNG, JPEG, WebP, GIF or BMP. */
 internal fun isPicture(data: ByteArray): Boolean {
-    fun has(vararg bytes: Int, at: Int = 0) = data.size > at + bytes.size && bytes.indices.all { data[at + it] == bytes[it].toByte() }
-    return has(0x89, 'P'.code, 'N'.code, 'G'.code) || has(0xFF, 0xD8, 0xFF) || has('G'.code, 'I'.code, 'F'.code, '8'.code) ||
-        (has('R'.code, 'I'.code, 'F'.code, 'F'.code) && has('W'.code, 'E'.code, 'B'.code, 'P'.code, at = 8)) || has('B'.code, 'M'.code)
+    fun has(vararg bytes: Int, at: Int = 0) =
+        data.size > at + bytes.size && bytes.indices.all { data[at + it] == bytes[it].toByte() }
+    return has(0x89, 'P'.code, 'N'.code, 'G'.code) || has(0xFF, 0xD8, 0xFF) || has(
+        'G'.code,
+        'I'.code,
+        'F'.code,
+        '8'.code
+    ) ||
+            (has('R'.code, 'I'.code, 'F'.code, 'F'.code) && has('W'.code, 'E'.code, 'B'.code, 'P'.code, at = 8)) || has(
+        'B'.code,
+        'M'.code
+    )
 }
 
 /** Reads a picture in shades of grey. Photos are made smaller, which is still sharp enough for a QR code. */
@@ -21,7 +30,10 @@ internal fun readColorPicture(data: ByteArray): ColorPicture {
     val picture = decode(data)
     val (width, height) = picture.width to picture.height
     // Nothing in a game is as large, so do not even try.
-    if (width.toLong() * height > MAX_COLOR_PIXELS) throw PkhexException("too_large", "This picture is too large. It has $width × $height pixels.")
+    if (width.toLong() * height > MAX_COLOR_PIXELS) throw PkhexException(
+        "too_large",
+        "This picture is too large. It has $width × $height pixels."
+    )
     val colors = IntArray(width * height)
     picture.readPixels(colors)
     val bytes = ByteArray(colors.size * 4)

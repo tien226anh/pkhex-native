@@ -19,8 +19,7 @@ internal sealed record SaveInfo(
 
 internal sealed record SaveSlotArgs(int Save, int Slot);
 
-/// <param name="IncludeEditor">For the recovery copy: also includes the Pokémon and the save editor that are open.</param>
-internal sealed record ExportArgs(int Save, string Name, bool IncludeEditor = false);
+internal sealed record ExportArgs(int Save, string Name);
 
 /// <param name="Version">Pass this to "save.exported" once the file has been written.</param>
 internal sealed record ExportInfo(int Blob, int Length, int Version, string BackupName);
@@ -98,16 +97,8 @@ internal static class SaveMethods
     {
         var session = Sessions.Get(args.Save);
         session.Activate();
-        var edited = args.IncludeEditor ? GetUnfinished(session) : null;
-        var blob = Blobs.Add(SaveWriter.Write(session, args.Name, edited));
+        var blob = Blobs.Add(SaveWriter.Write(session, args.Name));
         return new ExportInfo(blob.Blob, blob.Length, session.History.Version, PathUtil.CleanFileName(session.Save.Metadata.BAKName));
-    }
-
-    /// <summary>The save with everything that is being edited, or null if there is no such edit.</summary>
-    private static SaveFile? GetUnfinished(Session session)
-    {
-        var edited = session.Form is { Dirty: true } form ? form.TryFinish() : null;
-        return session.Editor is { Dirty: true } editor ? editor.StoreInCopy(edited) ?? edited : edited;
     }
 
     private static SaveInfo Exported(ExportedArgs args)

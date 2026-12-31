@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.pkhexnative.AppState
+import app.pkhexnative.Notice
 import app.pkhexnative.Prompt
 import app.pkhexnative.core.BoxInfo
 import app.pkhexnative.core.BoxLayout
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A Pokémon for which the user is choosing a slot. */
-data class Carried(val slot: SlotInfo, val copy: Boolean)
+data class Carried(val at: SlotRef, val name: String, val copy: Boolean)
 
 /** All places for Pokémon in the open save, and what can be done with them. */
 class BoxState internal constructor(
@@ -51,7 +52,11 @@ class BoxState internal constructor(
     /** The party and the other places outside the boxes. */
     var groups by mutableStateOf<List<SlotGroup>>(emptyList())
         private set
-    val hasParty get() = groups.any { group -> group.slots.any { it.at.area == SlotRef.PARTY } }
+    val party get() = groups.firstOrNull { it.isParty }
+
+    /** The daycare and the like. */
+    val others get() = groups.filter { !it.isParty }
+    private val SlotGroup.isParty get() = slots.any { it.at.area == SlotRef.PARTY }
     var layout by mutableStateOf<BoxLayout?>(null)
         private set
 
@@ -155,19 +160,39 @@ class BoxState internal constructor(
         }
     }
 
+    /** All slots of the box, party or other place that [at] is in. */
+    internal suspend fun beside(at: SlotRef): List<SlotInfo> {
+        val shown = groups.map { it.slots } + listOfNotNull(box?.slots)
+        return shown.firstOrNull { slots -> slots.any { it.at == at } }
+            ?: app.save?.let { save -> withContext(worker) { core.box(save, at.group, peek = true) }.slots }.orEmpty()
+    }
+
+    /** What to call a slot in a message. */
+    private fun name(at: SlotRef) = when (at.area) {
+        SlotRef.BOX -> "${layout?.boxes?.getOrNull(at.group)?.name ?: "Box ${at.group + 1}"}, slot ${at.slot + 1}"
+        SlotRef.PARTY -> "the party"
+        else -> groups.firstOrNull { group -> group.slots.any { it.at == at } }?.title ?: "its new place"
+    }
+
     /** Opens the Pokémon in a slot, or puts the carried one there. */
     fun tap(slot: SlotInfo) {
         val moving = carried
         when {
             moving != null -> drop(moving, slot)
-            slot.editable -> app.editor.open(slot.at)
+            slot.editable -> edit(slot.at)
             slot.pokemon != null -> choose(slot)
         }
     }
 
-    fun carry(slot: SlotInfo, copy: Boolean) {
+    fun edit(at: SlotRef) {
         choose(null)
-        carried = Carried(slot, copy)
+        app.editor.open(at)
+    }
+
+    /** Lets the user choose a slot for a Pokémon. */
+    fun carry(at: SlotRef, name: String, copy: Boolean) {
+        choose(null)
+        carried = Carried(at, name, copy)
     }
 
     fun cancelCarrying() {
@@ -176,18 +201,23 @@ class BoxState internal constructor(
 
     private fun drop(moving: Carried, target: SlotInfo) {
         carried = null
-        if (target.at != moving.slot.at) move(moving.slot.at, target.at, copy = moving.copy)
+        if (target.at != moving.at) move(moving.at, target.at, copy = moving.copy)
     }
 
     /** Asks what to put in a slot. */
-    fun import(slot: SlotInfo) {
+    fun import(at: SlotRef) {
         choose(null)
-        app.exchange.show(Exchange.Import(slot.at))
+        app.exchange.show(Exchange.Import(at))
     }
 
-    fun export(slot: SlotInfo) {
+    fun paste(at: SlotRef) {
         choose(null)
-        app.exchange.show(Exchange.Export(slot.pokemon?.name.orEmpty(), slot.at))
+        app.exchange.show(Exchange.Paste(at))
+    }
+
+    fun export(at: SlotRef, name: String) {
+        choose(null)
+        app.exchange.show(Exchange.Export(name, at))
     }
 
     /** For the box on screen or all boxes. */
@@ -197,9 +227,10 @@ class BoxState internal constructor(
 
     fun move(from: SlotRef, to: SlotRef, copy: Boolean = false, overwrite: Boolean = false) {
         if (from == to) return
-        change("Discard and move") { save ->
+        change { save ->
+            val name = core.previewPokemon(save, from).pokemon.name
             val moved = core.movePokemon(save, from, to, copy, overwrite)
-            // The open editor stays with its Pokémon.
+            // The card stays with its Pokémon.
             val edited = app.editor.pokemon?.at
             val follow = when {
                 copy -> edited
@@ -207,19 +238,23 @@ class BoxState internal constructor(
                 edited == to && !overwrite -> from
                 else -> edited
             }
-            Change(moved.save, follow)
+            Change(moved.save, follow, Notice(if (copy) "$name was copied to ${name(moved.at)}." else "$name is now in ${name(moved.at)}."))
         }
     }
 
-    fun delete(slot: SlotInfo) {
+    /** The slot stays on the card, unless [close] is set. */
+    fun delete(at: SlotRef, name: String, close: Boolean = false) {
         choose(null)
-        change("Discard and delete") { Change(core.deletePokemon(it, slot.at)) }
+        change { save ->
+            if (close) app.editor.closeNow()
+            Change(core.deletePokemon(save, at), notice = Notice("$name was deleted."))
+        }
     }
 
     fun set(index: Int, name: String? = null, wallpaper: Int? = null, unlocked: Int? = null) =
-        change("Discard and change") { Change(core.setBox(it, index, name, wallpaper, unlocked)) }
+        change { Change(core.setBox(it, index, name, wallpaper, unlocked)) }
 
-    fun moveBox(index: Int, to: Int) = change("Discard and move") { save ->
+    fun moveBox(index: Int, to: Int) = change { save ->
         val changed = core.moveBox(save, index, to)
         val at = app.editor.pokemon?.at
         val group = at?.takeIf { it.area == SlotRef.BOX }?.group
@@ -236,36 +271,42 @@ class BoxState internal constructor(
     /** @param index null for all boxes */
     fun run(group: BoxToolGroup, tool: BoxTool, index: Int?, reverse: Boolean) {
         val act = {
-            change("Discard and continue") { save ->
+            change { save ->
                 val result = core.runBoxTool(save, tool.id, index, reverse)
-                val message = when {
-                    result.count == 0 && result.skipped == 0 -> "There is nothing to change."
+                val text = when {
+                    result.count == 0 && result.skipped == 0 -> "There was nothing to change."
                     result.skipped > 0 -> "${result.count} Pokémon changed. ${result.skipped} could not be changed."
-                    group.id == BoxToolGroup.SORT -> null
-                    group.id == BoxToolGroup.DELETE -> "${result.count} Pokémon deleted. You can undo this."
-                    else -> "${result.count} Pokémon changed. You can undo this."
+                    group.id == BoxToolGroup.SORT -> "Sorted."
+                    group.id == BoxToolGroup.DELETE -> "${result.count} Pokémon deleted."
+                    else -> "${result.count} Pokémon changed."
                 }
-                Change(result.save, app.editor.pokemon?.at, message?.let { Prompt("${group.title}: ${tool.label}", it) })
+                Change(result.save, notice = Notice(text, canUndo = result.count > 0))
             }
         }
         if (group.id == BoxToolGroup.DELETE) {
             val where = if (index == null) "all boxes" else "this box"
-            app.ask(Prompt("Delete Pokémon?", "${group.title}: ${tool.label}, in $where. Pokémon in battle teams stay.", "Delete", onAccept = act))
+            app.ask(
+                Prompt(
+                    "Delete Pokémon?",
+                    "${group.title}: ${tool.label}, in $where. Pokémon in battle teams stay.",
+                    "Delete",
+                    onAccept = act
+                )
+            )
         } else {
             act()
         }
     }
 
-    /** @property editorAt where the Pokémon in the editor is now */
-    internal class Change(val save: SaveInfo, val editorAt: SlotRef? = null, val prompt: Prompt? = null)
+    /** @property editorAt where the Pokémon on the card is now, if it moved */
+    internal class Change(val save: SaveInfo, val editorAt: SlotRef? = null, val notice: Notice? = null)
 
-    internal fun change(accept: String, action: (SaveInfo) -> Change) = app.editor.ifChangesMayBeLost(accept) {
-        app.run {
-            val save = app.save ?: return@run
-            val changed = withContext(worker) { action(save) }
-            app.show(changed.save)
-            app.editor.reload(changed.save, changed.editorAt ?: app.editor.pokemon?.at)
-            changed.prompt?.let(app::ask)
-        }
+    /** Changes the save, where [action] may block. */
+    internal fun change(action: suspend (SaveInfo) -> Change) = app.run {
+        app.leave()
+        val save = app.save ?: return@run
+        val changed = withContext(worker) { action(save) }
+        app.refresh(changed.save, changed.editorAt ?: app.editor.pokemon?.at)
+        changed.notice?.let(app::tell)
     }
 }

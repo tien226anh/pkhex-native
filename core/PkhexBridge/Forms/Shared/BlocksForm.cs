@@ -104,6 +104,12 @@ internal sealed class KeyBlocksForm : BlocksForm
 
     public override IReadOnlyList<PageInfo> Pages { get; } = [new(Main, "Blocks"), new("files", "Files"), new("compare", "Compare")];
 
+    public override void Continue(SaveForm earlier)
+    {
+        var form = (KeyBlocksForm)earlier;
+        (_options, _differences) = (form._options, form._differences);
+    }
+
     public override void Add(FormBuilder form, string page)
     {
         switch (page)

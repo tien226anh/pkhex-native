@@ -35,6 +35,8 @@ internal sealed class GiftsForm : SaveForm
     /// <summary>The records of the Let's Go games have no mark for used gifts.</summary>
     private bool HasUsed => _album[0] is not WR7;
 
+    public override void Continue(SaveForm earlier) => _number = ((GiftsForm)earlier)._number;
+
     public override void Finish()
     {
         if (_storage is MysteryBlock4 block)

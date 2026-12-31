@@ -39,10 +39,6 @@ enum class ImportMode(internal val id: String) {
 @Serializable
 class StoredImport(val save: SaveInfo, val count: Int, val skipped: Int)
 
-/** @property notes what could not be used */
-@Serializable
-class AppliedSet(val pokemon: PokemonState, val notes: List<String>)
-
 /** @property count how many Pokémon it holds */
 class ExportedFile(val name: String, val data: ByteArray, val count: Int)
 
@@ -110,8 +106,8 @@ fun PkhexCore.storeImport(save: SaveInfo, mode: ImportMode, box: Int): StoredImp
     put("box", box)
 }
 
-/** Opens one of the added Pokémon in the editor. If [at] is null, it is meant for the first empty slot. */
-fun PkhexCore.editImport(save: SaveInfo, item: Int, at: SlotRef?): PokemonState = call("import.edit") {
+/** Puts one of the added Pokémon in a slot, or in the first empty one if [at] is null, and opens it in the editor. */
+fun PkhexCore.editImport(save: SaveInfo, item: Int, at: SlotRef?): PokemonChanged = call("import.edit") {
     put(save)
     put("item", item)
     if (at != null) put("at", at)
@@ -122,13 +118,6 @@ fun PkhexCore.teamLink(text: String): String? = call<TeamLink>("import.link") { 
 
 /** The sets in what a team link returned. */
 fun PkhexCore.teamText(reply: String): String = call<TeamText>("import.reply") { put("text", reply) }.text
-
-/** Changes the Pokémon in the editor to what a Showdown set says. */
-fun PkhexCore.applySet(save: SaveInfo, page: String, text: String): AppliedSet = call("pokemon.import") {
-    put(save)
-    put("page", page)
-    put("text", text)
-}
 
 /** @param at null for the Pokémon in the editor */
 fun PkhexCore.exportPokemon(save: SaveInfo, at: SlotRef?): ExportedFile = file("export.pokemon", save, at)

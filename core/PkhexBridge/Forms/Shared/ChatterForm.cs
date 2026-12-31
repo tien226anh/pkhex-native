@@ -19,10 +19,10 @@ internal sealed class ChatterForm(SaveFile save) : SaveForm
             form.Bool("initialized", "Has a recording", _chatter.Initialized, on => _chatter.Initialized = on),
             FormBuilder.Info("confusion", "Chance to confuse", $"{_chatter.ConfusionChance}%"));
         section.Actions.Add(form.ImportAction("import", "Import .pcm", (_, data) => Import(data)));
-        section.Actions.Add(form.ExportAction("exportPcm", "Export .pcm", () => new FormFile("Recording.pcm", _chatter.Recording.ToArray())));
-        section.Actions.Add(form.ExportAction("exportWav", "Export .wav", () => GetSound(1)));
         if (_chatter.Initialized || _chatter.Recording.ContainsAnyExcept<byte>(0))
             section.Actions.Add(form.PlayAction("play", "Play", () => GetSound(4)));
+        section.Actions.Add(form.ExportAction("exportPcm", "Export .pcm", () => new FormFile("Recording.pcm", _chatter.Recording.ToArray())));
+        section.Actions.Add(form.ExportAction("exportWav", "Export .wav", () => GetSound(1)));
     }
 
     private void Import(byte[] data)

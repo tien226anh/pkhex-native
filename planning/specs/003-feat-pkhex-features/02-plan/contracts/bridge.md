@@ -56,7 +56,8 @@ blobs with a suggested `name`.
 
 ## Pokémon editor
 A save has at most one Pokémon in the editor. `pokemon.load`, `page`, `set` and `action` return its whole state: slot,
-name, `isNew`, `dirty`, `legal`, the pages it has, and one page of fields in the form below. Suggestions, ribbons and
+name, `isNew`, `dirty`, `legal`, the number of `problems`, its `sprite`, `types` as `[{"id", "name"}]` and `gender`, the pages
+it has, and one page of fields in the form below. `slots.preview` has the same `types`. Suggestions, ribbons and
 legality are pages and actions, not methods of their own. `store` puts it in the box as one undo step and returns
 `{"save", "pokemon"}`. A failed `set` or `action` changes nothing.
 
@@ -83,9 +84,11 @@ and labelled rows of fields, and read-only `text` lines. A field can carry `disp
 (hours, minutes, seconds) and `page`, a link to the page in `value`. Links and table rows can have a `picture` such as
 `item/4`. Since phase 7 also `picture`: `value` is a PNG file as Base64, and unless the field is disabled, tapping the picture
 sets the field to the number of the pixel, counted line by line. Options that several fields share are in the page's `lists`, by the name in the field's `list`.
+Since the redesign (work item 004) an `info` with a `max` is drawn as a bar, a table row can have a `trend`, `up` or `down`,
+and a `choice` a `picture`.
 
 ## Save editors
-`save.editors` returns `{"editors": [{"id", "title"}], "later": [titles]}`: what the app has for this save, and what only
+`save.editors` returns `{"editors": [{"id", "title", "group", "about", "icon"}], "later": [titles]}`: what the app has for this save, and what only
 PKHeX has. A save has at most one open editor. `form.open`, `page`, `set`, `action` and `import` return its state:
 `{"editor", "title", "dirty", "pages", "page", "message"}`. Every call names the `page` to return, and `search` and `limit`
 for its list; `page.found` says how many entries match. A page that a link leads to has a `title` and a `parent`.

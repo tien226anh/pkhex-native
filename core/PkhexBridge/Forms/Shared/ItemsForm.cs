@@ -19,6 +19,14 @@ internal sealed class ItemsForm : SaveForm
     /// <summary>What the tools for a whole pocket use. Null until the user changes it.</summary>
     private int? _amount;
 
+    /// <summary>
+    /// Items whose count went down to 0 while the editor is open. They are no longer in the save, but keep their place
+    /// on the page, so that the next tap does not hit another item.
+    /// </summary>
+    private readonly HashSet<InventoryItem> _used = new(ReferenceEqualityComparer.Instance);
+
+    private string? _page;
+
     public ItemsForm(SaveFile save)
     {
         _save = save;
@@ -78,10 +86,15 @@ internal sealed class ItemsForm : SaveForm
 
     public override void Finish()
     {
+        var shown = _bag.Pouches.Select(pouch => pouch.Items.ToArray()).ToList();
         foreach (var pouch in _bag.Pouches)
             Compress(pouch);
         _bag.CopyTo(_save);
+        foreach (var (pouch, items) in _bag.Pouches.Zip(shown))
+            items.CopyTo(pouch.Items, 0);
     }
+
+    public override void Continue(SaveForm earlier) => _amount = ((ItemsForm)earlier)._amount;
 
     /// <summary>Moves empty places to the end.</summary>
     private static void Compress(InventoryPouch pouch)
@@ -102,6 +115,9 @@ internal sealed class ItemsForm : SaveForm
     public override void Add(FormBuilder form, string page)
     {
         var pouch = _bag.Pouches[GetNumber(page, _bag.Pouches.Count)];
+        if (page != _page)
+            _used.Clear();
+        _page = page;
         if (_removed.Count > 0)
             form.Lines("Items that do not belong there were taken out", _removed);
         AddItems(form, pouch);
@@ -110,7 +126,7 @@ internal sealed class ItemsForm : SaveForm
 
     private void AddItems(FormBuilder form, InventoryPouch pouch)
     {
-        var used = Enumerable.Range(0, pouch.Items.Length).Where(i => IsUsed(pouch.Items[i])).ToList();
+        var used = Enumerable.Range(0, pouch.Items.Length).Where(i => IsUsed(pouch.Items[i]) || _used.Contains(pouch.Items[i])).ToList();
         if (_fixed)
             used.Sort((a, b) => string.Compare(GetName(pouch.Items[a].Index), GetName(pouch.Items[b].Index), StringComparison.CurrentCulture));
         var shown = form.Find(used, i => GetName(pouch.Items[i].Index));
@@ -154,7 +170,7 @@ internal sealed class ItemsForm : SaveForm
         List<FormField> cells = [];
         if (!_fixed)
             cells.Add(form.Choice($"item{i}", $"Item {i + 1}", item.Index, choices, index => Exchange(pouch, i, index)));
-        cells.Add(form.Int($"count{i}", $"{name}, count", item.Count, item is IItemNewFlag ? 0 : 1, Math.Max(item.Count, most), count => item.Count = (int)count, disabled: most == 0));
+        cells.Add(form.Int($"count{i}", $"{name}, count", item.Count, 0, Math.Max(item.Count, most), count => SetCount(item, (int)count), disabled: most == 0));
         if (item is IItemFavorite favorite)
             cells.Add(form.Bool($"favorite{i}", $"{name}, favorite", favorite.IsFavorite, on => favorite.IsFavorite = on, disabled: noMarks));
         if (item is IItemNewFlag recent)
@@ -168,6 +184,13 @@ internal sealed class ItemsForm : SaveForm
         if (item is IItemHeldFlag held)
             cells.Add(form.Bool($"held{i}", $"{name}, held", held.IsHeld, on => held.IsHeld = on, disabled: noMarks));
         return new FormRow(_fixed ? name : "", cells, GetPicture(item.Index));
+    }
+
+    private void SetCount(InventoryItem item, int count)
+    {
+        item.Count = count;
+        if (!IsUsed(item))
+            _used.Add(item);
     }
 
     private void Exchange(InventoryPouch pouch, int i, int index)

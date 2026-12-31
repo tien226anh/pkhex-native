@@ -1,10 +1,11 @@
+using System.Text.Json;
 using PKHeX.Core;
 
 namespace PkhexBridge;
 
 /// <summary>
-/// An editor for one part of a save. It works on its own copy of the save, which replaces the open one when the user
-/// is done. The rules follow the editor of the same name in PKHeX.WinForms.
+/// An editor for one part of a save. It works on its own copy of the save, which replaces the open one after every
+/// change. The rules follow the editor of the same name in PKHeX.WinForms.
 /// </summary>
 internal abstract class SaveForm
 {
@@ -19,8 +20,16 @@ internal abstract class SaveForm
     /// </param>
     public abstract void Add(FormBuilder form, string page);
 
-    /// <summary>Writes what the editor keeps outside the save. Can be called more than once.</summary>
+    /// <summary>Writes what the editor keeps outside the save. Called after every change.</summary>
     public virtual void Finish()
+    {
+    }
+
+    /// <summary>
+    /// Takes over what the user chose to see. Called when this editor replaces one of the same kind, because the save
+    /// changed in another way.
+    /// </summary>
+    public virtual void Continue(SaveForm earlier)
     {
     }
 
@@ -33,17 +42,52 @@ internal abstract class SaveForm
     protected static BridgeException Invalid(string message) => new("invalid_value", message);
 }
 
-/// <summary>The save editor the user has open.</summary>
-/// <param name="copy">The save that <paramref name="form"/> changes.</param>
-internal sealed class OpenForm(Session session, SaveEditor editor, SaveFile copy, SaveForm form)
+/// <summary>The save editor the user has open. Every change is stored in the save at once.</summary>
+internal sealed class OpenForm
 {
-    private readonly int _version = session.History.Version;
+    private static int _forms;
 
-    public bool Dirty { get; private set; }
+    private readonly Session _session;
+    private readonly SaveEditor _editor;
+    private readonly int _id = ++_forms;
+
+    /// <summary>The save that <see cref="_form"/> changes.</summary>
+    private SaveFile _copy;
+    private SaveForm _form;
+
+    /// <summary>The state of the save that <see cref="_copy"/> is equal to.</summary>
+    private int _version;
+
+    public OpenForm(Session session, SaveEditor editor)
+    {
+        (_session, _editor) = (session, editor);
+        (_copy, _form, _version) = Create();
+    }
+
+    private (SaveFile, SaveForm, int) Create()
+    {
+        var copy = History.Copy(_session.Save);
+        return (copy, _editor.Create!(copy, _session.Opened), _session.History.Version);
+    }
+
+    /// <summary>Starts again if the save changed in another way, for example because the user went back a step.</summary>
+    private void Refresh()
+    {
+        if (_session.History.Version != _version)
+            Restart();
+    }
+
+    private void Restart()
+    {
+        var earlier = _form;
+        (_copy, _form, _version) = Create();
+        _form.Continue(earlier);
+    }
 
     public FormState Describe(string? page, FormView view, string? message = null)
     {
-        var pages = form.Pages;
+        Refresh();
+        var pages = _form.Pages;
         page ??= pages[0].Id;
         FormBuilder builder;
         try
@@ -56,48 +100,57 @@ internal sealed class OpenForm(Session session, SaveEditor editor, SaveFile copy
             page = pages[0].Id;
             builder = Create(page, view);
         }
-        return new FormState(editor.Id, editor.Title, Dirty, pages, builder.Build(page), message);
+        return new FormState(_editor.Id, _editor.Title, pages, builder.Build(page), message);
     }
 
     private FormBuilder Create(string page, FormView view)
     {
-        var builder = new FormBuilder(session.Lists.Get, view);
-        form.Add(builder, page);
+        var builder = new FormBuilder(_session.Lists.Get, view);
+        _form.Add(builder, page);
         return builder;
     }
 
-    public FormState Change(string page, FormView view, Action<FormBuilder> change)
+    /// <summary>Changes a field and stores that. Changing it again directly afterwards is not another step to undo.</summary>
+    public FormState Set(string page, FormView view, string field, JsonElement value)
     {
+        var state = Change(page, view, form => form.Set(field, value), field);
+        if (!state.Page.Shows(field, value))
+            _session.History.EndStep();
+        return state;
+    }
+
+    /// <summary>Does something that is always a step of its own, and stores it.</summary>
+    public FormState Run(string page, FormView view, Action<FormBuilder> run) => Change(page, view, run, null);
+
+    private FormState Change(string page, FormView view, Action<FormBuilder> change, string? field)
+    {
+        Refresh();
         var builder = Create(page, view);
         change(builder);
-        Dirty |= !builder.OnlyView;
+        if (builder.OnlyView)
+        {
+            _session.History.EndStep(); // the same field can now be about something else
+        }
+        else
+        {
+            try
+            {
+                _form.Finish();
+                _session.History.Replace(_copy, field is null ? null : $"form {_id} {page} {field}");
+                _version = _session.History.Version;
+            }
+            catch
+            {
+                Restart(); // drops what could not be stored
+                throw;
+            }
+        }
         return Describe(page, view, builder.Message);
     }
 
-    public FormFile Export(string page, FormView view, string action) => Create(page, view).Export(action);
-
-    /// <summary>Makes the edited copy the open save, as one step to undo.</summary>
-    public void Commit()
+    public FormFile Export(string page, FormView view, string action)
     {
-        if (!Dirty)
-            return;
-        if (session.History.Version != _version)
-            throw new BridgeException("save_changed", "The save has changed since this editor was opened. Close the editor and open it again.");
-        form.Finish();
-        session.History.Replace(copy);
-    }
-
-    /// <summary>The save as it would be if the user were done now, or null if that is not possible yet.</summary>
-    public SaveFile? TryFinish()
-    {
-        try
-        {
-            form.Finish();
-            return copy;
-        }
-        catch (BridgeException)
-        {
-            return null; // the rest of the save still needs its recovery copy
-        }
+        Refresh();
+        return Create(page, view).Export(action);
     }
 }

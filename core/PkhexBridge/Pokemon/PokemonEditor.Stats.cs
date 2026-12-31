@@ -7,32 +7,51 @@ internal sealed partial class PokemonEditor
     private static readonly string[] StatIds = ["hp", "atk", "def", "spe", "spa", "spd"];
     private static readonly string[] StatNames = ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"];
 
-    private void AddStats(FormBuilder form)
+    /// <summary>PKHeX counts speed fourth, but players expect it last. In generation 1 the two special stats are one.</summary>
+    private int[] StatOrder => Format == 1 ? [0, 1, 2, 3, 4] : [0, 1, 2, 4, 5, 3];
+
+    private string GetStatName(int index) => Format == 1 && index == 4 ? "Special" : StatNames[index];
+
+    private void AddCardStats(FormBuilder form)
     {
-        // PKHeX counts speed fourth, but players expect it last. In generation 1 the two special stats are one.
-        ReadOnlySpan<int> order = Format == 1 ? [0, 1, 2, 3, 4] : [0, 1, 2, 4, 5, 3];
-        List<string> columns = ["Base", "IV"];
-        if (_pk is IHyperTrain)
-            columns.Add("Trained");
-        columns.Add(_pk is IAwakened ? "AV" : "EV");
+        List<string> columns = ["Total", "IV", _pk is IAwakened ? "AV" : "EV"];
         if (_pk is IGanbaru)
             columns.Add("GV");
-        columns.Add("Total");
-        var table = form.Table("", [.. columns]);
-        foreach (var index in order)
-            table.Rows.Add(StatRow(form, index));
+        if (Format >= 3 && _pk is not IAwakened)
+            form.Section("", FormBuilder.Meter("evTotal", "EV total", _pk.EVTotal, EffortValues.Max510) with { Mark = _pk.EVTotal > EffortValues.Max510 ? "Too many" : null });
+        var table = form.Table("Stats", [.. columns]);
+        var (up, down) = Format >= 3 ? Alignment.GetNatureModification() : (0, 0);
+        foreach (var index in StatOrder)
+            table.Rows.Add(StatRow(form, index) with { Trend = up == down || index == 0 ? null : index == up + 1 ? "up" : index == down + 1 ? "down" : null });
+    }
 
+    private void AddStats(FormBuilder form)
+    {
+        var (up, down) = Format >= 3 ? Alignment.GetNatureModification() : (0, 0);
+        var table = _pk is IHyperTrain ? form.Table("", "Base", "Trained") : form.Table("", "Base");
+        foreach (var index in StatOrder)
+        {
+            var name = GetStatName(index);
+            List<FormField?> cells = [FormBuilder.Info($"base.{StatIds[index]}", $"{name} base", $"{Save.Personal.GetFormEntry(_pk.Species, _pk.Form).GetBaseStatValue(index)}")];
+            if (_pk is IHyperTrain trained)
+            {
+                cells.Add(form.Bool($"trained.{StatIds[index]}", $"{name} hyper trained", trained.IsHyperTrained(index), value =>
+                {
+                    if (value != trained.IsHyperTrained(index))
+                        trained.HyperTrainInvert(index);
+                }));
+            }
+            table.Rows.Add(new FormRow(name, cells));
+        }
+
+        AddStatActions(form, form.Section().Actions);
         var totals = form.Section();
         if (Format >= 3)
         {
             totals.Fields.Add(FormBuilder.Info("ivTotal", "IV total", $"{_pk.IVTotal}"));
             if (_pk is IAwakened awakened)
                 totals.Fields.Add(FormBuilder.Info("avTotal", "AV total", $"{awakened.AwakeningSum()}"));
-            else
-                totals.Fields.Add(FormBuilder.Info("evTotal", "EV total", $"{_pk.EVTotal} of {EffortValues.Max510}") with { Mark = _pk.EVTotal > EffortValues.Max510 ? "Too many" : null });
-            var nature = Format >= 8 ? _pk.StatAlignment : _pk.Nature;
-            var (up, down) = nature.GetNatureModification();
-            if (!nature.IsNeutralOrInvalid(up, down))
+            if (!Alignment.IsNeutralOrInvalid(up, down))
                 totals.Fields.Add(FormBuilder.Info("natureEffect", "Nature", $"More {StatNames[up + 1]}, less {StatNames[down + 1]}"));
             if (_pk.Characteristic is >= 0 and var characteristic)
                 totals.Fields.Add(FormBuilder.Info("characteristic", "Characteristic", GameInfo.Strings.characteristics[characteristic]));
@@ -44,30 +63,37 @@ internal sealed partial class PokemonEditor
             if (Format <= 5)
                 totals.Fields.Add(FormBuilder.Info("hiddenPowerPower", "Hidden Power strength", $"{_pk.HPPower}"));
         }
-        AddStatActions(form, totals.Actions);
         AddBattleGimmicks(form);
         if (KeepsStatus)
             AddStatus(form);
     }
 
+    /// <summary>The nature that counts for the stats.</summary>
+    private Nature Alignment => Format >= 8 ? _pk.StatAlignment : _pk.Nature;
+
+    /// <summary>Where the bars of the stats end: what a strong Pokémon of this level reaches, or more if this one has more.</summary>
+    private int StatScale
+    {
+        get
+        {
+            const int strong = 2 * 130 + 31 + 63; // base, IV and EVs
+            var pk = _pk;
+            int[] stats = [((strong * pk.CurrentLevel / 100) + 5) * 11 / 10, pk.Stat_HPMax, pk.Stat_ATK, pk.Stat_DEF, pk.Stat_SPE, pk.Stat_SPA, pk.Stat_SPD];
+            return stats.Max();
+        }
+    }
+
     private FormRow StatRow(FormBuilder form, int index)
     {
-        var (id, name) = (StatIds[index], Format == 1 && index == 4 ? "Special" : StatNames[index]);
+        var (id, name) = (StatIds[index], GetStatName(index));
         var pk = _pk;
-        List<FormField?> cells = [FormBuilder.Info($"base.{id}", $"{name} base", $"{Save.Personal.GetFormEntry(pk.Species, pk.Form).GetBaseStatValue(index)}")];
+        var total = index switch { 0 => pk.Stat_HPMax, 1 => pk.Stat_ATK, 2 => pk.Stat_DEF, 3 => pk.Stat_SPE, 4 => pk.Stat_SPA, _ => pk.Stat_SPD };
+        List<FormField?> cells = [FormBuilder.Meter($"total.{id}", name, total, StatScale)];
         // In generation 1 and 2, HP comes from the other IVs and the two special stats share one.
         var derived = Format <= 2 && index is 0 or 5 && Format <= 2;
         cells.Add(derived
             ? FormBuilder.Info($"iv.{id}", $"{name} IV", $"{pk.GetIV(index)}")
             : form.Int($"iv.{id}", $"{name} IV", pk.GetIV(index), 0, pk.MaxIV, value => pk.SetIV(index, (int)value)));
-        if (pk is IHyperTrain trained)
-        {
-            cells.Add(form.Bool($"trained.{id}", $"{name} hyper trained", trained.IsHyperTrained(index), value =>
-            {
-                if (value != trained.IsHyperTrained(index))
-                    trained.HyperTrainInvert(index);
-            }));
-        }
         if (pk is IAwakened awakened)
             cells.Add(form.Int($"av.{id}", $"{name} AV", awakened.GetAV(index), 0, AwakeningUtil.AwakeningMax, value => awakened.SetAV(index, (byte)value)));
         else if (Format <= 2 && index == 5)
@@ -80,8 +106,6 @@ internal sealed partial class PokemonEditor
             cells.Add(form.Int($"gv.{id}", $"{name} GV", ganbaru.GetGV(index), 0, GanbaruExtensions.TrueMax,
                 value => ganbaru.SetGV(index, (byte)value), mark: ganbaru.GetGV(index) > max ? $"Over {max}" : null));
         }
-        var total = index switch { 0 => pk.Stat_HPMax, 1 => pk.Stat_ATK, 2 => pk.Stat_DEF, 3 => pk.Stat_SPE, 4 => pk.Stat_SPA, _ => pk.Stat_SPD };
-        cells.Add(FormBuilder.Info($"total.{id}", name, $"{total}"));
         return new FormRow(name, cells);
     }
 
@@ -96,8 +120,6 @@ internal sealed partial class PokemonEditor
     private void AddStatActions(FormBuilder form, List<FormAction> actions)
     {
         actions.Add(form.Action("maxIvs", "Best IVs", () => SetAllIvs(_pk.MaxIV)));
-        actions.Add(form.Action("randomIvs", "Random IVs", RandomizeIvs));
-        actions.Add(form.Action("clearIvs", "No IVs", () => SetAllIvs(0)));
         if (_pk is IAwakened awakened)
         {
             actions.Add(form.Action("maxAvs", "Best AVs", () => awakened.SetSuggestedAwakenedValues(_pk)));
@@ -110,6 +132,8 @@ internal sealed partial class PokemonEditor
             actions.Add(form.Action("randomEvs", "Random EVs", () => SetEvs(evs => EffortValues.SetRandom(evs, Format))));
             actions.Add(form.Action("clearEvs", "No EVs", () => SetEvs(evs => evs.Clear())));
         }
+        actions.Add(form.Action("randomIvs", "Random IVs", RandomizeIvs));
+        actions.Add(form.Action("clearIvs", "No IVs", () => SetAllIvs(0)));
         if (_pk is IGanbaru ganbaru)
         {
             actions.Add(form.Action("maxGvs", "Best GVs", () => ganbaru.SetSuggestedGanbaruValues(_pk)));

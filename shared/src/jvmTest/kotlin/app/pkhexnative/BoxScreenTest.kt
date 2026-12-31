@@ -1,22 +1,17 @@
 package app.pkhexnative
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
@@ -32,69 +27,17 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
-import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.SlotRef
-import io.github.vinceglb.filekit.PlatformFile
-import java.io.File
-import javax.imageio.ImageIO
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private val DESKTOP = DpSize(1000.dp, 700.dp)
-private val PHONE = DpSize(390.dp, 760.dp)
-
 /** Moving and changing Pokémon with the mouse, with touch and with the menus. */
 @OptIn(ExperimentalTestApi::class)
-class BoxScreenTest {
-    private lateinit var state: AppState
-    private val file = File.createTempFile("main", "").apply { writeBytes(sample("brilliant-diamond.bin")) }
-
-    @AfterTest
-    fun cleanUp() {
-        file.delete()
-    }
-
-    private fun ComposeUiTest.start(size: DpSize) {
-        setContent {
-            val scope = rememberCoroutineScope()
-            state = remember { AppState(PkhexCore(nativeBridge()), scope) }
-            Box(Modifier.requiredSize(size).testTag("window")) { AppContent(state, SystemDialogs(open = { state.open(PlatformFile(file)) })) }
-        }
-        onNodeWithText("Open save").performClick()
-        waitFor("Sparky")
-    }
-
-    private fun ComposeUiTest.waitFor(text: String) = waitUntil("\"$text\" is shown", 30_000) {
-        onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
-    }
-
-    private fun ComposeUiTest.waitForSlot(description: String) = waitUntil("\"$description\" is shown", 30_000) {
-        onAllNodes(hasContentDescription(description, substring = true)).fetchSemanticsNodes().isNotEmpty()
-    }
-
-    private fun ComposeUiTest.settle() {
-        waitUntil(timeoutMillis = 30_000) { !state.loading }
-        waitForIdle()
-    }
-
-    private fun ComposeUiTest.slot(description: String) = onNodeWithContentDescription(description, substring = true)
-
-    private fun ComposeUiTest.screenshot(name: String) {
-        waitForIdle()
-        val image = onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty().let { dialog ->
-            if (dialog) onAllNodes(isDialog()).onLast().captureToImage() else onNodeWithTag("window").captureToImage()
-        }
-        val target = File(System.getProperty("screenshots"), "$name.png").apply { parentFile.mkdirs() }
-        ImageIO.write(image.toAwtImage(), "png", target)
-    }
-
+class BoxScreenTest : ScreenTest() {
     /** Where a slot is in the window. */
     private fun ComposeUiTest.center(description: String): Offset = slot(description).fetchSemanticsNode().boundsInRoot.center
 
@@ -116,8 +59,8 @@ class BoxScreenTest {
     private fun nicknames() = state.boxes.box!!.slots.mapNotNull { slot -> slot.pokemon?.let { slot.at.slot to it.nickname } }.toMap()
 
     @Test
-    fun draggingTradesPlacesAndUndoRestoresBoth() = runComposeUiTest {
-        start(DESKTOP)
+    fun draggingTradesPlacesAndUndoRestoresBoth() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
         drag(center("Slot 2:"), center("Slot 1:")) { screenshot("dragging") }
         assertEquals("Sparky", nicknames()[0])
         assertEquals(2, nicknames().size)
@@ -129,7 +72,7 @@ class BoxScreenTest {
 
         // Into the party
         drag(center("Slot 2:"), center("Party 1:"))
-        assertEquals("Sparky", state.boxes.groups.first().slots[0].pokemon!!.nickname)
+        assertEquals("Sparky", state.boxes.party!!.slots[0].pokemon!!.nickname)
 
         // Next to all slots, nothing happens.
         val before = nicknames()
@@ -139,8 +82,8 @@ class BoxScreenTest {
     }
 
     @Test
-    fun draggingWithKeysCopiesAndOverwrites() = runComposeUiTest {
-        start(DESKTOP)
+    fun draggingWithKeysCopiesAndOverwrites() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
         drag(center("Slot 2:"), center("Slot 9:"), Key.ShiftLeft)
         assertEquals(setOf(0, 1, 8), nicknames().keys)
         drag(center("Slot 2:"), center("Slot 1:"), Key.AltLeft)
@@ -148,8 +91,8 @@ class BoxScreenTest {
     }
 
     @Test
-    fun restingOnAnArrowWhileDraggingTurnsThePage() = runComposeUiTest {
-        start(DESKTOP)
+    fun restingOnAnArrowWhileDraggingTurnsThePage() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
         val target = center("Slot 7:")
         val arrow = onNodeWithContentDescription("Next box").fetchSemanticsNode().boundsInRoot.center
         val from = center("Slot 2:")
@@ -170,66 +113,67 @@ class BoxScreenTest {
     }
 
     @Test
-    fun theMouseShowsAPreviewAndAMenu() = runComposeUiTest {
-        start(DESKTOP)
+    fun theMouseShowsAPreviewAndAMenu() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
         slot("Slot 2:").performMouseInput { moveTo(center) }
         waitFor("Box 1, slot 2")
         assertEquals("Sparky", state.boxes.preview!!.second.pokemon.nickname)
         slot("Slot 2:").performMouseInput { rightClick() }
-        waitFor("Copy to…")
-        onNodeWithText("Delete").performClick()
-        settle()
+        waitFor("Copy")
+        screenshot("slot-menu")
+        click("Delete")
+        waitFor("Sparky was deleted.")
         assertEquals(setOf(0), nicknames().keys)
     }
 
     @Test
-    fun aSlowClickIsStillAClick() = runComposeUiTest {
-        start(DESKTOP)
+    fun aSlowClickIsStillAClick() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
         slot("Slot 2:").performMouseInput {
             moveTo(center)
             press()
             advanceEventTime(1000)
             release()
         }
-        waitFor("Save to box")
+        settle()
+        assertEquals("Sparky", state.editor.pokemon!!.nickname)
     }
 
     @Test
-    fun aLongPressMovesAcrossBoxes() = runComposeUiTest {
-        start(PHONE)
+    fun aLongPressMovesAcrossBoxes() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
         slot("Slot 2:").performTouchInput { longClick() }
-        waitFor("Move to…")
+        waitFor("Why it is not legal")
         waitFor("Box 1, slot 2")
         screenshot("sheet")
-        onNodeWithText("Move to…").performClick()
-        waitFor("Move Sparky: choose a slot.")
-        onNodeWithContentDescription("Next box").performClick()
-        waitFor("Box 2 (")
-        settle()
+        click("Move")
+        waitFor("Choose a slot for")
+        press("Next box")
         screenshot("moving")
         slot("Slot 8:").performClick()
         settle()
         assertEquals(1, state.boxes.box!!.index)
         assertEquals(mapOf(7 to "Sparky"), nicknames())
-        onNodeWithText("choose a slot", substring = true).assertDoesNotExist()
+        assertFalse(isShown("Choose a slot"))
+        waitFor("Sparky is now in Box 2, slot 8.")
         assertNull(state.editor.pokemon)
     }
 
     @Test
-    fun aRefusedMoveSaysWhy() = runComposeUiTest {
-        start(PHONE)
+    fun aRefusedMoveSaysWhy() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
         state.boxes.move(SlotRef.box(0, 0), SlotRef("party", 0, 0))
         settle()
         state.boxes.move(SlotRef("party", 0, 0), SlotRef.box(0, 0))
         waitFor("The party needs at least one Pokémon that is not an egg.")
         onNodeWithText("This is not possible").assertIsDisplayed()
         onNodeWithText("OK").performClick()
-        assertEquals(1, state.boxes.groups.first().slots.count { it.pokemon != null })
+        assertEquals(1, state.boxes.party!!.slots.count { it.pokemon != null })
     }
 
     @Test
-    fun aPhoneShowsSixSlotsInARow() = runComposeUiTest {
-        start(PHONE)
+    fun aPhoneShowsSixSlotsInARow() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
         val row = (1..6).map { slot("Slot $it:").getBoundsInRoot() }
         assertEquals(1, row.map { it.top }.distinct().size)
         assertTrue(row.first().left >= 0.dp && row.last().right <= PHONE.width)
@@ -239,28 +183,30 @@ class BoxScreenTest {
     }
 
     @Test
-    fun allBoxesCanBeShownBelowEachOther() = runComposeUiTest {
-        start(PHONE)
-        onNodeWithContentDescription("Box options").performClick()
+    fun allBoxesCanBeShownBelowEachOther() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
+        press("Box menu")
         onNodeWithText("Show all boxes").performClick()
-        waitForSlot("Box 1, slot 2: Sparky")
+        waitFor("Box 1, slot 2: Sparky")
         screenshot("all-boxes")
         slot("Box 1, slot 2: Sparky").performTouchInput { longClick() }
-        waitFor("Copy to…")
-        onNodeWithText("Copy to…").performClick()
-        waitFor("Copy Sparky")
+        click("Copy")
+        waitFor("Choose a slot for")
         onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(hasContentDescription("Box 40, slot 30", substring = true))
         waitUntil(timeoutMillis = 30_000) { state.boxes.peek(39) != null }
         slot("Box 40, slot 30").performClick()
-        waitForSlot("Box 40, slot 30: Sparky")
+        waitFor("Box 40, slot 30: Sparky")
+        state.dismissNotice() // it is above this slot
+        waitForIdle()
         slot("Box 40, slot 30: Sparky").performClick()
-        waitFor("Box 40, slot 30")
+        settle()
+        assertEquals(SlotRef.box(39, 29), state.editor.pokemon!!.at)
     }
 
     @Test
-    fun boxesCanBeRenamedMovedAndSorted() = runComposeUiTest {
-        start(PHONE)
-        onNodeWithContentDescription("Box options").performClick()
+    fun boxesCanBeRenamedMovedAndSorted() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
+        press("Box menu")
         screenshot("box-menu")
         onNodeWithText("Name, wallpaper and position").performClick()
         onNodeWithText("Name").performTextReplacement("Friends")
@@ -270,26 +216,63 @@ class BoxScreenTest {
         waitFor("Forest")
         onNodeWithText("Desert").performClick()
         onNodeWithText("Change").performClick()
-        waitFor("Friends (3/40)")
         settle()
+        assertEquals(2, state.boxes.box!!.index)
         assertEquals("Friends", state.boxes.layout!!.boxes[2].name)
         assertEquals("Desert", state.boxes.layout!!.let { layout -> layout.wallpapers[layout.boxes[2].wallpaper!!].text })
         assertEquals(2, nicknames().size)
 
-        onNodeWithContentDescription("Box options").performClick()
+        press("Box menu")
         onNodeWithText("Sort and change").performClick()
         screenshot("box-tools")
         onNodeWithText("Level, highest first").performScrollTo().performClick()
         settle()
         assertEquals("Sparky", nicknames()[0])
 
-        onNodeWithContentDescription("Box options").performClick()
+        press("Box menu")
         onNodeWithText("Sort and change").performClick()
+                onNodeWithText("Delete").performScrollTo().performClick()
         onNodeWithText("Illegal").performScrollTo().performClick()
         waitFor("Delete Pokémon?")
         onNodeWithText("Delete").performClick()
         waitFor("1 Pokémon deleted.")
-        onNodeWithText("OK").performClick()
+        settle()
         assertEquals(setOf(1), nicknames().keys)
+    }
+
+    @Test
+    fun boxesAreTabs() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
+        assertTrue(slot("Slot 1:").getBoundsInRoot().top > onNodeWithText("Box 2").getBoundsInRoot().bottom)
+        click("Box 2")
+        assertEquals(1, state.boxes.box!!.index)
+        onNodeWithText("Box 2", substring = true, useUnmergedTree = false).let { waitFor("0 of 30") }
+        onNodeWithText("Party").assertIsDisplayed()
+        press("Previous box")
+        assertEquals(0, state.boxes.box!!.index)
+    }
+
+    /** As in Pokémon Box, which has 200 boxes in two taps and a search. */
+    @Test
+    fun anyBoxIsNear() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
+        onNodeWithText("2 of 30").performClick()
+        waitForIdle()
+        onNode(hasScrollToNodeAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Box 40", substring = true))
+        screenshot("box-picker")
+        onAllNodes(hasText("Box 40", substring = true)).onLast().performClick()
+        settle()
+        assertEquals(39, state.boxes.box!!.index)
+        onAllNodes(hasText("Box 40")).onLast().assertIsDisplayed() // its tab too
+    }
+
+    @Test
+    fun movingCanBeCancelled() = runScreenTest {
+        start(PHONE, "brilliant-diamond.bin")
+        state.boxes.carry(SlotRef.box(0, 1), "Sparky", copy = false)
+        waitFor("Choose a slot for")
+        click("Cancel")
+        assertNull(state.boxes.carried)
+        assertFalse(state.save!!.dirty)
     }
 }

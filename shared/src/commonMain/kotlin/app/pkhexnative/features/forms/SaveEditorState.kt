@@ -8,15 +8,15 @@ import app.pkhexnative.AppState
 import app.pkhexnative.Platform
 import app.pkhexnative.Prompt
 import app.pkhexnative.core.FormAction
-import app.pkhexnative.core.FormField
+import app.pkhexnative.core.FormPage
 import app.pkhexnative.core.PageView
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
+import app.pkhexnative.core.SaveEditorChanged
 import app.pkhexnative.core.SaveEditorList
 import app.pkhexnative.core.SaveEditorPage
 import app.pkhexnative.core.SaveInfo
-import app.pkhexnative.core.cancelSaveEditor
-import app.pkhexnative.core.commitSaveEditor
+import app.pkhexnative.core.closeSaveEditor
 import app.pkhexnative.core.exportFromEditor
 import app.pkhexnative.core.importIntoEditor
 import app.pkhexnative.core.openSaveEditor
@@ -25,6 +25,7 @@ import app.pkhexnative.core.saveEditorPage
 import app.pkhexnative.core.setSaveField
 import app.pkhexnative.features.exchange.readColorPicture
 import app.pkhexnative.features.exchange.readPicture
+import app.pkhexnative.ui.FormState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
@@ -33,10 +34,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
-/**
- * The editor for a part of the save, such as the bag. It covers the rest of the app while it is open, because its
- * changes reach the save all at once.
- */
+/** The editor for a part of the save, such as the bag. Every change is stored at once. */
 class SaveEditorState internal constructor(
     app: AppState,
     core: PkhexCore,
@@ -61,40 +59,31 @@ class SaveEditorState internal constructor(
     /** The search and length of each page, for when the user comes back to it. */
     private val views = mutableStateMapOf<String, PageView>()
 
-    override val page get() = current?.page
+    val page: FormPage? get() = current?.page
 
-    val hasChanges get() = current?.dirty == true || isTyping
+    val form: FormState = PageForm { page }
 
     // Opening and closing
 
-    fun open(editor: String) = app.run {
-        val save = app.save ?: return@run
-        app.editor.applyTyped()
+    internal suspend fun openNow(save: SaveInfo, editor: String) {
         val opened = withContext(worker) { core.openSaveEditor(save, editor) }
         clear()
         show(opened)
     }
 
-    /** Puts the changes in the save. */
-    fun commit() = app.run {
-        applyTyped()
-        val save = app.save ?: return@run
-        val changed = withContext(worker) { core.commitSaveEditor(save) }
+    internal suspend fun closeNow() {
+        val save = app.save ?: return
+        if (current == null) return
+        withContext(worker) { core.closeSaveEditor(save) }
         clear()
-        app.show(changed)
-        app.editor.refresh(changed)
     }
 
-    fun close() = app.run {
-        val title = current?.title ?: return@run
-        if (hasChanges) app.ask(Prompt("Discard your changes?", "The changes in $title are not in the save yet.", "Discard", onAccept = ::cancel)) else cancel()
-    }
-
-    private fun cancel() = app.run {
-        val save = app.save ?: return@run
-        withContext(worker) { core.cancelSaveEditor(save) }
-        clear()
-        app.updateRecovery()
+    /** Shows what is in the save now, for when it changed in another way. */
+    internal suspend fun reload(save: SaveInfo) {
+        val shown = page ?: return
+        val now = withContext(worker) { core.saveEditorPage(save, view(shown.id)) }
+        forget()
+        show(now)
     }
 
     /** For when another save is open. */
@@ -108,18 +97,21 @@ class SaveEditorState internal constructor(
         current = null
         views.clear()
         search = ""
-        forgetTyped()
-        forgetProblems()
+        forget()
     }
 
     // Pages
 
-    override fun showPage(id: String) = edit(id) { save, view -> core.saveEditorPage(save, view) }
+    override fun showPage(id: String) = app.run {
+        leave()
+        val save = app.save ?: return@run
+        if (current != null) show(withContext(worker) { core.saveEditorPage(save, view(id)) })
+    }
 
-    /** Goes to the page that led to the current one, or closes the editor. */
-    fun back() {
-        val parent = page?.parent
-        if (parent != null) showPage(parent) else close()
+    /** Goes to the page that led to the current one. Returns false if there is none. */
+    fun back(): Boolean {
+        showPage(page?.parent ?: return false)
+        return true
     }
 
     /** Changes the text to search for. Call [applySearch] when the user stops typing. */
@@ -155,42 +147,40 @@ class SaveEditorState internal constructor(
 
     // Editing
 
-    override fun set(field: FormField, value: JsonElement) = edit { save, view -> core.setSaveField(save, view, field.id, value) }
+    override suspend fun store(save: SaveInfo, page: String, field: String, value: JsonElement) =
+        change { core.setSaveField(save, view(page), field, value) }
 
-    override fun run(action: FormAction) = confirm(action) { edit { save, view -> core.runSaveAction(save, view, action.id) } }
+    override suspend fun act(save: SaveInfo, page: String, action: FormAction) =
+        change { core.runSaveAction(save, view(page), action.id) }
 
-    private fun confirm(action: FormAction, run: () -> Unit) =
-        if (action.confirm == null) run() else app.ask(Prompt(action.label, action.confirm, accept = "Continue", onAccept = run))
-
-    override suspend fun apply(save: SaveInfo, page: String, field: String, value: JsonElement) =
-        show(withContext(worker) { core.setSaveField(save, view(page), field, value) })
-
-    private fun edit(page: String? = null, change: suspend (SaveInfo, PageView) -> SaveEditorPage) = app.run {
-        applyTyped()
-        val save = app.save ?: return@run
-        val shown = current ?: return@run
-        val changed = withContext(worker) { change(save, view(page ?: shown.page.id)) }
+    private suspend fun change(change: suspend () -> SaveEditorChanged) {
+        val changed = withContext(worker) { change() }
         forgetProblems()
-        show(changed)
-        app.updateRecovery()
-        changed.message?.let { app.ask(Prompt(changed.title, it)) }
+        show(changed.form)
+        app.show(changed.save)
+        changed.form.message?.let { app.ask(Prompt(changed.form.title, it)) }
     }
 
     // Files
 
-    fun import(action: FormAction, file: PlatformFile) = edit { save, view ->
+    fun import(action: FormAction, file: PlatformFile) = app.run {
+        leave()
+        val save = app.save ?: return@run
+        val view = view(page?.id ?: return@run)
         if (file.size() > MAX_BYTES) throw PkhexException("too_large", "${file.name} is too large.")
         val data = file.readBytes()
-        when (action.file) {
-            FormAction.PICTURE -> core.importIntoEditor(save, view, action.id, readPicture(data))
-            FormAction.COLOR_PICTURE -> core.importIntoEditor(save, view, action.id, readColorPicture(data))
-            else -> core.importIntoEditor(save, view, action.id, file.name, data)
+        change {
+            when (action.file) {
+                FormAction.PICTURE -> core.importIntoEditor(save, view, action.id, readPicture(data))
+                FormAction.COLOR_PICTURE -> core.importIntoEditor(save, view, action.id, readColorPicture(data))
+                else -> core.importIntoEditor(save, view, action.id, file.name, data)
+            }
         }
     }
 
     /** Prepares a file, then asks where to put it. */
     fun export(action: FormAction, choosePlace: (name: String) -> Unit) = app.run {
-        applyTyped()
+        leave()
         val save = app.save ?: return@run
         val view = view(page?.id ?: return@run)
         app.exchange.offer(withContext(worker) { core.exportFromEditor(save, view, action.id) }, choosePlace)

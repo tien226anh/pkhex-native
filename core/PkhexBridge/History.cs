@@ -21,6 +21,9 @@ internal sealed class History(SaveFile save, int size, bool unsaved = false)
     private int _lastVersion;
     private int _savedVersion = unsaved ? -1 : 0;
 
+    /// <summary>What the last step changed, while another change of the same thing may still replace it.</summary>
+    private string? _step;
+
     public SaveFile Save { get; private set; } = save;
 
     /// <summary>Identifies the current state. Going back to a state brings its version back too.</summary>
@@ -37,26 +40,49 @@ internal sealed class History(SaveFile save, int size, bool unsaved = false)
     });
 
     /// <param name="edit">Returns whether it changed anything. If not, there is nothing to undo.</param>
-    public bool TryEdit(int? box, Func<SaveFile, bool> edit)
+    /// <param name="step">
+    /// Names what is changed. If that is also what the last step changed, this one takes its place and starts from the
+    /// state before it, so that trying several values is one step. A replaced step that changes nothing any more goes.
+    /// </param>
+    public bool TryEdit(int? box, Func<SaveFile, bool> edit, string? step = null)
     {
-        var copy = Copy(Save);
-        if (!edit(copy))
-            return false;
-        Add(copy, box);
-        return true;
+        var replaces = Replaces(step);
+        var copy = Copy(replaces ? _undo[^1].Save : Save);
+        if (edit(copy))
+        {
+            Add(copy, box, replaces, step);
+            return true;
+        }
+        if (replaces)
+        {
+            (Save, Version) = (_undo[^1].Save, _undo[^1].Version);
+            _undo.RemoveAt(_undo.Count - 1);
+            _step = null;
+        }
+        return false;
     }
 
     /// <summary>Makes a copy that was edited elsewhere the current state.</summary>
-    public void Replace(SaveFile edited) => Add(edited, null);
+    /// <param name="step">As for <see cref="TryEdit"/>, but the copy has all earlier changes already.</param>
+    public void Replace(SaveFile edited, string? step = null) => Add(edited, null, Replaces(step), step);
 
-    private void Add(SaveFile edited, int? box)
+    /// <summary>Whether an edit of this kind would take the place of the last one.</summary>
+    public bool Replaces(string? step) => step is not null && step == _step && _undo.Count > 0;
+
+    /// <summary>Makes the next edit a step of its own, even if it changes the same thing.</summary>
+    public void EndStep() => _step = null;
+
+    private void Add(SaveFile edited, int? box, bool replaces, string? step)
     {
-        _undo.Add(new State(Save, Version, box));
+        var settled = Settle(edited);
+        if (!replaces)
+            _undo.Add(new State(Save, Version, box));
         if (_undo.Count > _limit)
             _undo.RemoveAt(0);
         _redo.Clear();
-        Save = Settle(edited);
+        Save = settled;
         Version = ++_lastVersion;
+        _step = step;
     }
 
     /// <summary>
@@ -95,10 +121,11 @@ internal sealed class History(SaveFile save, int size, bool unsaved = false)
     /// <inheritdoc cref="Undo"/>
     public int? Redo() => Move(_redo, _undo);
 
-    public void MarkSaved(int version) => _savedVersion = version;
+    public void MarkSaved(int version) => (_savedVersion, _step) = (version, null);
 
     private int? Move(List<State> from, List<State> to)
     {
+        _step = null;
         if (from.Count == 0)
             return null;
         var state = from[^1];

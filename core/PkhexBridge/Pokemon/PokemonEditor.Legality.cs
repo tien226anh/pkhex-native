@@ -63,9 +63,9 @@ internal sealed partial class PokemonEditor
 
     private FormAction SuggestMoves(FormBuilder form) => Suggest("suggestMoves", "Suggest moves", (id, label) =>
     {
-        if (_suggestedMoves is null)
-            _pk.GetMoveSet(_suggestedMoves = new ushort[4]);
-        var moves = _suggestedMoves;
+        if (_suggested.Moves is null)
+            _pk.GetMoveSet(_suggested.Moves = new ushort[4]);
+        var moves = _suggested.Moves;
         Span<ushort> current = stackalloc ushort[4];
         _pk.GetMoves(current);
         if (moves[0] == 0 || (_pk.IsEgg ? current.SequenceEqual(moves) : !moves.AsSpan().ContainsAnyExcept(current)))
@@ -84,9 +84,9 @@ internal sealed partial class PokemonEditor
 
     private FormAction SuggestRelearnMoves(FormBuilder form) => Suggest("suggestRelearn", "Suggest relearn moves", (id, label) =>
     {
-        if (_suggestedRelearnMoves is null)
-            Legality.GetSuggestedRelearnMoves(_suggestedRelearnMoves = new ushort[4]);
-        var moves = _suggestedRelearnMoves;
+        if (_suggested.RelearnMoves is null)
+            Legality.GetSuggestedRelearnMoves(_suggested.RelearnMoves = new ushort[4]);
+        var moves = _suggested.RelearnMoves;
         Span<ushort> current = stackalloc ushort[4];
         _pk.GetRelearnMoves(current);
         return current.SequenceEqual(moves)
@@ -131,13 +131,13 @@ internal sealed partial class PokemonEditor
 
     private FormAction SuggestBall(FormBuilder form) => Suggest("suggestBall", "Suggest a ball", (id, label) =>
     {
-        if (_suggestedBall is null)
+        if (_suggested.Ball is null)
         {
             var copy = _pk.Clone();
             BallApplicator.ApplyBallLegalByColor(copy, Legality, PersonalColorUtil.GetColor(copy));
-            _suggestedBall = copy.Ball;
+            _suggested.Ball = copy.Ball;
         }
-        var ball = _suggestedBall.Value;
+        var ball = _suggested.Ball.Value;
         if (ball == _pk.Ball)
             return null;
         var name = Lists.Balls.FirstOrDefault(item => item.Value == ball)?.Text ?? $"#{ball}";

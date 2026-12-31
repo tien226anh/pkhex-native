@@ -1,5 +1,6 @@
 package app.pkhexnative.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,27 +23,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.FormOption
 
 /** Lets the user choose one option. Long lists can be searched by name or number. */
 @Composable
-fun PickerDialog(title: String, options: FormOptions?, selected: Int?, onClose: () -> Unit, onPick: (Int) -> Unit) = AlertDialog(
-    onDismissRequest = onClose,
-    confirmButton = { TextButton(onClose) { Text("Cancel") } },
-    title = { Text(title) },
-    text = {
-        if (options == null) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), Alignment.Center) { CircularProgressIndicator() }
-        } else {
-            Picker(options, selected) {
-                onClose()
-                onPick(it)
+fun PickerDialog(title: String, options: FormOptions?, selected: Int?, onClose: () -> Unit, onPick: (Int) -> Unit) =
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose) { Text("Cancel") } },
+        title = { Text(title) },
+        text = {
+            if (options == null) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                Picker(options, selected) {
+                    onClose()
+                    onPick(it)
+                }
             }
-        }
-    },
-)
+        },
+    )
 
 @Composable
 private fun Picker(options: FormOptions, selected: Int?, onPick: (Int) -> Unit) = Column {
@@ -51,12 +54,13 @@ private fun Picker(options: FormOptions, selected: Int?, onPick: (Int) -> Unit) 
     val ordered = remember(options) { options.options.sortedBy { it.value !in options.recommended } }
     val found = remember(ordered, search) { ordered.search(search) }
     if (options.options.size > SEARCHABLE) {
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true)
+        SearchField(search, { search = it }, Modifier.padding(bottom = 8.dp))
     }
     if (found.isEmpty()) Text("Nothing found", Modifier.padding(vertical = 14.dp))
     // Start at the current value, unless that would hide the recommended ones.
     val start = remember(ordered) {
-        if (options.recommended.isEmpty() || selected in options.recommended) ordered.indexOfFirst { it.value == selected }.coerceAtLeast(0) else 0
+        if (options.recommended.isEmpty() || selected in options.recommended) ordered.indexOfFirst { it.value == selected }
+            .coerceAtLeast(0) else 0
     }
     // A new search starts at the top again.
     val list = if (search.isEmpty()) rememberLazyListState(start) else rememberLazyListState()
@@ -64,12 +68,24 @@ private fun Picker(options: FormOptions, selected: Int?, onPick: (Int) -> Unit) 
         items(found) { option ->
             val chosen = option.value == selected
             Row(
-                Modifier.fillMaxWidth().selectable(chosen) { onPick(option.value) }.padding(vertical = 14.dp),
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                    .background(if (chosen) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .selectable(chosen) { onPick(option.value) }.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(option.text.ifEmpty { "None" }, Modifier.weight(1f), fontWeight = if (chosen) FontWeight.Bold else null)
+                Text(
+                    option.text.ifEmpty { "None" },
+                    Modifier.weight(1f),
+                    MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (chosen) FontWeight.Bold else null
+                )
                 if (option.value in options.recommended) {
-                    Text(options.recommendedLabel, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        options.recommendedLabel,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
             }
         }

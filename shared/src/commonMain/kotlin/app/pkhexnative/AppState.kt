@@ -12,6 +12,7 @@ import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
 import app.pkhexnative.core.SaveInfo
 import app.pkhexnative.core.SavePreview
+import app.pkhexnative.core.SlotRef
 import app.pkhexnative.core.UNRECOGNIZED_SAVE
 import app.pkhexnative.core.closeSave
 import app.pkhexnative.core.export
@@ -61,6 +62,23 @@ class Prompt(
     val onAccept: () -> Unit = {},
 )
 
+/** Something that has just happened. It goes away by itself. With [canUndo] it offers to take that back. */
+class Notice(val text: String, val canUndo: Boolean = true)
+
+/** What is on screen while a save is open. */
+enum class Place {
+    Boxes,
+
+    /** The list of all editors, on narrow windows. */
+    More,
+
+    /** Facts about the file. */
+    File,
+
+    /** The one in [SaveEditorState.current]. */
+    Editor,
+}
+
 class Question(val question: OpenQuestion, val onAnswer: (id: String) -> Unit)
 
 class FoundSave(val file: PlatformFile, val preview: SavePreview)
@@ -84,12 +102,18 @@ class AppState(
         private set
     var search by mutableStateOf<Search?>(null)
         private set
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+    var place by mutableStateOf(Place.Boxes)
+        private set
+    var settings by mutableStateOf(Settings())
+        private set
 
     /** The boxes, the party and the other places for Pokémon. */
     val boxes = BoxState(this, core, scope, worker)
 
-    /** The Pokémon being edited. */
-    val editor = EditorState(this, core, worker)
+    /** The Pokémon on the card. */
+    val editor = EditorState(this, core, scope, worker)
 
     /** Importing and exporting Pokémon. */
     val exchange = ExchangeState(this, core, platform, worker)
@@ -102,6 +126,11 @@ class AppState(
     private var job: Job? = null
     private var recoveryJob: Job? = null
     private var searchJob: Job? = null
+    private var settingsJob: Job? = scope.launch { platform.settings?.let { settings = it.read() } }
+
+    /** Whether there is anything to undo, which can be text that is still being typed. */
+    val canUndo get() = save?.canUndo == true || isTyping
+    private val isTyping get() = editor.isTyping || forms.isTyping
 
     val canOverwrite get() = platform.overwriter != null && file != null
     val canSearch get() = platform.finder != null
@@ -121,8 +150,7 @@ class AppState(
         when {
             saveFile != null -> open(saveFile)
             files.isEmpty() -> {}
-            forms.current != null -> throw PkhexException("editor_open", "Close ${forms.current?.title} before importing Pokémon.")
-            else -> exchange.importFiles(files)
+            else -> exchange.importFiles(files, at = null)
         }
     }
 
@@ -149,15 +177,11 @@ class AppState(
         openAny(files)
     }
 
-    /** Runs [action] at once if there are no unsaved changes, otherwise after asking. */
+    /** Runs [action] at once if there are no changes that are not exported, otherwise after asking. */
     fun ifChangesMayBeLost(accept: String, action: () -> Unit) = run {
         val current = save
-        if (current != null && (current.dirty || editor.hasChanges || forms.hasChanges)) {
-            val text = when {
-                current.dirty -> "${current.name} has changes you have not exported. They will be lost."
-                forms.hasChanges -> "The changes in ${forms.current?.title} are not in the save yet. They will be lost."
-                else -> "The changes to ${editor.name} are not in the ${editor.home} yet. They will be lost."
-            }
+        if (current != null && (current.dirty || isTyping)) {
+            val text = "${current.name} has changes you have not exported. They will be lost."
             prompt = Prompt("Discard your changes?", text, accept, onAccept = action)
         } else {
             action()
@@ -185,9 +209,10 @@ class AppState(
         } catch (e: PkhexException) {
             if (e.code != UNRECOGNIZED_SAVE) throw e
             val hint = if (save == null) "\n\nTo import Pokémon, open a save first." else ""
-            prompt = Prompt("${source.name} could not be opened", e.message.orEmpty() + hint, accept = "Choose the game") {
-                load(source, CHOOSE_TYPE, recovered)
-            }
+            prompt =
+                Prompt("${source.name} could not be opened", e.message.orEmpty() + hint, accept = "Choose the game") {
+                    load(source, CHOOSE_TYPE, recovered)
+                }
             return@run
         }
         val opened = result.save
@@ -202,9 +227,11 @@ class AppState(
             throw e
         }
         save?.let(core::closeSave)
-        editor.reset()
+        editor.forgetSave()
         exchange.reset()
         forms.reset(editors)
+        notice = null
+        place = Place.Boxes
         save = opened
         boxes.reset(contents)
         file = source.takeUnless { recovered }
@@ -212,68 +239,115 @@ class AppState(
         updateRecovery()
     }
 
+    // Moving around
+
+    fun go(to: Place) = run {
+        leave()
+        forms.closeNow()
+        place = to
+        save?.let { editor.reload(it) } // an editor may have changed it
+    }
+
+    /** Opens the editor for a part of the save. */
+    fun edit(editor: String) = run {
+        leave()
+        forms.openNow(save ?: return@run, editor)
+        place = Place.Editor
+    }
+
+    internal fun showBoxes() {
+        if (place != Place.Boxes) go(Place.Boxes)
+    }
+
     // Editing
 
-    fun undo() = change(core::undo)
+    fun undo() = change(core::undo) { it.canUndo }
 
-    fun redo() = change(core::redo)
+    fun redo() = change(core::redo) { it.canRedo }
 
-    fun selectSlot(slot: Int) = editor.ifChangesMayBeLost("Discard and switch") {
-        run {
-            val current = save ?: return@run
-            val changed = withContext(worker) { core.selectSlot(current, slot) }
-            editor.reset()
-            exchange.reset()
-            forms.reset(withContext(worker) { core.saveEditors(changed) })
-            boxes.reset(withContext(worker) { boxes.read(changed) })
-            save = changed
-            updateRecovery()
-        }
-    }
-
-    private fun change(action: (SaveInfo) -> SaveInfo) = run {
+    fun selectSlot(slot: Int) = run {
+        leave()
         val current = save ?: return@run
-        val changed = withContext(worker) { action(current) }
-        show(changed)
-        editor.refresh(changed)
+        val changed = withContext(worker) { core.selectSlot(current, slot) }
+        editor.forgetSave()
+        exchange.reset()
+        forms.reset(withContext(worker) { core.saveEditors(changed) })
+        boxes.reset(withContext(worker) { boxes.read(changed) })
+        notice = null
+        save = changed
+        updateRecovery()
     }
 
+    private fun change(action: (SaveInfo) -> SaveInfo, isPossible: (SaveInfo) -> Boolean) = run {
+        try {
+            storeTyped()
+        } catch (_: PkhexException) {
+            // Text that was refused is not a change yet, so it is what this takes back.
+            save?.let { reload(it) }
+            return@run
+        }
+        val current = save ?: return@run
+        if (isPossible(current)) refresh(withContext(worker) { action(current) })
+    }
+
+    private suspend fun storeTyped() {
+        editor.storeTyped()
+        forms.storeTyped()
+    }
+
+    /** Stores what is being typed, before anything else happens. */
+    internal suspend fun leave() {
+        editor.leave()
+        forms.leave()
+    }
+
+    /** Shows a save that the Pokémon or the editor on screen has changed. */
     internal suspend fun show(changed: SaveInfo) {
+        notice = null // its undo would now take back something else
         save = changed
         updateRecovery()
         boxes.show(withContext(worker) { boxes.read(changed) })
     }
 
-    // Exporting
+    /**
+     * Shows a save that something else has changed.
+     *
+     * @param editorAt where the Pokémon on the card is now
+     */
+    internal suspend fun refresh(changed: SaveInfo, editorAt: SlotRef? = editor.pokemon?.at) {
+        show(changed)
+        reload(changed, editorAt)
+    }
 
-    /** Checks that the save can be exported before asking where to put it. */
-    fun export(choosePlace: (suggestedName: String) -> Unit) = withEditedPokemon {
-        run {
-            val current = save ?: return@run
-            withContext(worker) { core.export(current, current.name) }
-            choosePlace(current.name)
+    private suspend fun reload(save: SaveInfo, editorAt: SlotRef? = editor.pokemon?.at) {
+        editor.reload(save, editorAt)
+        forms.reload(save)
+    }
+
+    fun change(settings: Settings) {
+        this.settings = settings
+        val file = platform.settings ?: return
+        val previous = settingsJob
+        settingsJob = scope.launch {
+            previous?.join()
+            try {
+                file.write(settings)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // It still counts until the app is closed, and is not worth a dialog.
+            }
         }
     }
 
-    /** An edited Pokémon that is not in its slot would be missing from the file, so this asks about it. */
-    private fun withEditedPokemon(action: () -> Unit) = run {
-        if (editor.hasChanges) {
-            prompt = Prompt(
-                title = "Include the changes to ${editor.name}?",
-                text = "They are not in the ${editor.home} yet.",
-                accept = "Save to ${editor.home}",
-                decline = "Leave out",
-                onDecline = action,
-                onAccept = {
-                    run {
-                        editor.storeNow()
-                        action()
-                    }
-                },
-            )
-        } else {
-            action()
-        }
+    // Exporting
+
+    /** Checks that the save can be exported before asking where to put it. */
+    fun export(choosePlace: (suggestedName: String) -> Unit) = run {
+        leave()
+        val current = save ?: return@run
+        withContext(worker) { core.export(current, current.name) }
+        choosePlace(current.name)
     }
 
     /** Writes to a place the user chose. The system's dialog has already asked about replacing a file. */
@@ -285,7 +359,10 @@ class AppState(
         }
         target.write(exported.data)
         if (!target.readBytes().contentEquals(exported.data)) {
-            throw PkhexException("not_written", "${target.name} was not written correctly. Do not use it, and export again to another place.")
+            throw PkhexException(
+                "not_written",
+                "${target.name} was not written correctly. Do not use it, and export again to another place."
+            )
         }
         "Your changes are in ${target.name}."
     }
@@ -293,14 +370,13 @@ class AppState(
     fun overwrite() {
         val overwriter = platform.overwriter ?: return
         val target = file ?: return
-        withEditedPokemon {
-            prompt = Prompt("Overwrite ${target.name}?", "The current file is copied to a backup first.", accept = "Overwrite") {
-                write(target) { "The previous version is in ${overwriter.overwrite(target, it.data, it.backupName)}" }
-            }
+        prompt = Prompt("Overwrite ${target.name}?", "The current file is copied to a backup first.", accept = "Overwrite") {
+            write(target) { "The previous version is in ${overwriter.overwrite(target, it.data, it.backupName)}" }
         }
     }
 
     private fun write(target: PlatformFile, put: suspend (ExportedSave) -> String) = run {
+        leave()
         val current = save ?: return@run
         val exported = withContext(worker) { core.export(current, target.name) }
         val message = put(exported)
@@ -317,16 +393,19 @@ class AppState(
             previous?.cancelAndJoin()
             val current = save
             try {
-                if (current != null && (current.dirty || editor.pokemon?.dirty == true || forms.current?.dirty == true)) {
+                if (current?.dirty == true) {
                     delay(300) // several quick edits need only one copy
-                    recovery.write(current.name, withContext(worker) { core.export(current, current.name, includeEditor = true) }.data)
+                    recovery.write(current.name, withContext(worker) { core.export(current, current.name) }.data)
                 } else {
                     recovery.clear()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                prompt = Prompt("Export your changes soon", "They could not be kept safe in case the app closes. ${e.message}")
+                prompt = Prompt(
+                    "Export your changes soon",
+                    "They could not be kept safe in case the app closes. ${e.message}"
+                )
             }
         }
     }
@@ -368,6 +447,14 @@ class AppState(
 
     internal fun ask(prompt: Prompt) {
         this.prompt = prompt
+    }
+
+    internal fun tell(notice: Notice) {
+        this.notice = notice
+    }
+
+    fun dismissNotice() {
+        notice = null
     }
 
     fun acceptPrompt() = prompt?.also { prompt = null }?.onAccept?.invoke()

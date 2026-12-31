@@ -97,7 +97,7 @@ class ExchangeStateTest {
         state.exchange.store(ImportMode.Empty, 0)
         settle()
         assertNull(state.exchange.current)
-        assertContains(state.prompt!!.text, "1 Pokémon imported.")
+        assertContains(state.notice!!.text, "1 Pokémon imported.")
         assertEquals("Sparky", slot(state, 2).pokemon!!.nickname)
         state.undo()
         settle()
@@ -106,49 +106,61 @@ class ExchangeStateTest {
     }
 
     @Test
-    fun aPokemonForAChosenSlotOpensInTheEditor() = withSave { state ->
+    fun aPokemonForAChosenSlotGoesThereAtOnce() = withSave { state ->
         val file = export(state) { state.exchange.exportFile(SlotRef.box(0, 1), it) }
-        state.boxes.import(slot(state, 9))
+        state.boxes.import(SlotRef.box(0, 9))
         state.exchange.importFiles(listOf(PlatformFile(file)))
         settle()
         assertNull(state.exchange.current)
         assertEquals(SlotRef.box(0, 9), state.editor.pokemon!!.at)
-        assertTrue(state.editor.pokemon!!.dirty)
-        assertNull(slot(state, 9).pokemon)
-        state.editor.store()
-        settle()
         assertEquals("Sparky", slot(state, 9).pokemon!!.nickname)
+        assertEquals("Sparky is now in Box 1, slot 10.", state.notice!!.text)
+        state.undo()
+        settle()
+        assertNull(slot(state, 9).pokemon)
+        assertFalse(state.save!!.dirty)
+
+        // Files that come later, for example dropped on the window, are not for that slot any more.
+        state.openAny(listOf(PlatformFile(file)))
+        settle()
+        assertNull(review(state).at)
     }
 
     @Test
-    fun openingAnImportAsksAboutUnfinishedEdits() = withSave { state ->
-        state.editor.open(SlotRef.box(0, 0))
-        settle()
-        state.exchange.applySet(SET)
-        settle()
-        assertEquals("Bolt", state.editor.pokemon!!.nickname, state.prompt?.text)
-        state.exchange.importText(SET.replace("Bolt", "Volt"))
+    fun aPokemonFromAListGoesToTheFirstEmptySlotAndOpens() = withSave { state ->
+        state.go(Place.File)
+        state.exchange.importText(SET)
         settle()
         state.exchange.edit(0, null)
         settle()
+        assertEquals(Place.Boxes, state.place)
         assertEquals("Bolt", state.editor.pokemon!!.nickname)
-        assertContains(state.prompt!!.title, "Bolt")
-        state.acceptPrompt()
-        settle()
-        assertEquals("Volt", state.editor.pokemon!!.nickname)
+        assertEquals("Bolt", slot(state, 2).pokemon!!.nickname)
     }
 
     @Test
     fun aShowdownSetSurvivesTheWayInAndOut() = withSave { state ->
-        state.exchange.show(Exchange.Import(SlotRef.box(0, 5)))
+        state.exchange.show(Exchange.Paste(SlotRef.box(0, 5)))
         state.exchange.importText(SET)
-        settle()
-        state.editor.store()
         settle()
         state.exchange.showText(SlotRef.box(0, 5), "Bolt")
         settle()
         val text = assertIs<Exchange.Text>(state.exchange.current, state.prompt?.text).text
         for (line in SET.trim().lines()) assertContains(text, line)
+    }
+
+    @Test
+    fun aSetChangesThePokemonOnTheCard() = withSave { state ->
+        state.editor.open(SlotRef.box(0, 1))
+        settle()
+        assertTrue(state.exchange.canChange(SlotRef.box(0, 1)))
+        assertFalse(state.exchange.canChange(SlotRef.box(0, 0)))
+        fun trainer() = state.editor.pokemon!!.pages.single { it.id == "trainer" }.summary
+        val before = trainer()
+        state.exchange.applySet(SET)
+        settle()
+        assertEquals("Bolt", slot(state, 1).pokemon!!.nickname, state.prompt?.text)
+        assertEquals(before, trainer()) // the set does not say anything about it
     }
 
     @Test
@@ -269,7 +281,7 @@ class ExchangeStateTest {
 
     @Test
     fun filesFromOtherAppsWaitForAnOpenQuestion() = withSave { state ->
-        state.boxes.delete(slot(state, 1))
+        state.boxes.delete(SlotRef.box(0, 1), "Sparky")
         settle()
         val other = folder.resolve("black2.sav").apply { writeBytes(sample("black2.sav")) }
         state.ask(Prompt("Restore your changes?", "", accept = "Restore", decline = "Discard"))

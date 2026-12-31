@@ -50,7 +50,7 @@ internal static class ImportMethods
             return new Nothing();
         });
         methods.Add("import.store", json.ImportStoreArgs, json.ResultImportStored, (args, _) => Store(args));
-        methods.Add("import.edit", json.ImportEditArgs, json.ResultPokemonState, (args, _) => Edit(args));
+        methods.Add("import.edit", json.ImportEditArgs, json.ResultPokemonChanged, (args, _) => Edit(args));
         methods.Add("import.link", json.LinkArgs, json.ResultTeamLink, (args, _) => new TeamLink(FindLink(args.Text)));
         methods.Add("import.reply", json.LinkArgs, json.ResultTeamText, (args, _) => new TeamText(ReadReply(args.Text)));
     }
@@ -81,7 +81,7 @@ internal static class ImportMethods
 
     private static ImportList Get(Session session) => session.Import ?? throw new BridgeException("no_import", "There is nothing to import.");
 
-    private static PokemonState Edit(ImportEditArgs args)
+    private static PokemonChanged Edit(ImportEditArgs args)
     {
         var session = Sessions.Get(args.Save);
         session.Activate();
@@ -90,10 +90,9 @@ internal static class ImportMethods
         var at = args.At ?? FindEmpty(session.Save, session.Box) ?? throw new BridgeException("boxes_full", "There is no empty slot in this box or the ones after it.");
         if (!SlotAccess.CanWrite(session.Save, at))
             throw new BridgeException("slot_locked", "Pokémon cannot be put here.");
-        var editor = new PokemonEditor(session, at, pk);
-        var state = editor.Describe(null);
+        var editor = PokemonEditor.Import(session, at, pk);
         (session.Editor, session.Import) = (editor, null);
-        return state;
+        return new PokemonChanged(SaveMethods.Describe(session), editor.Describe(null));
     }
 
     private static SlotRef? FindEmpty(SaveFile save, int box) => GetSlots(save, box).FirstOrDefault(at => IsFree(save, at));

@@ -65,7 +65,6 @@ public class ExchangeTests(ITestOutputHelper output)
             Set(save, "main", "level", 30 + i);
             for (var move = 0; move < 3; move++)
                 Set(save, "moves", $"move{move}", PokemonEditorTests.GetList(save, "moves")[1 + move + i]);
-            Store(save);
         }
         Assert.Equal(3, Present(save).Length);
         return save;
@@ -173,7 +172,6 @@ public class ExchangeTests(ITestOutputHelper output)
                 if (field.GetProperty("kind").GetString() == "int" && !(field.TryGetProperty("disabled", out var disabled) && disabled.GetBoolean()))
                     TrySet(save, "stats", id, Math.Min(field.GetProperty("max").GetInt32(), (i * 4) + (id.StartsWith("ev") ? 4 : 0)));
             }
-            Store(save);
             texts.Add(Showdown(save, SlotAt(i)));
         }
 
@@ -409,29 +407,28 @@ public class ExchangeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void An_imported_Pokemon_can_be_edited_before_it_is_stored()
+    public void One_imported_Pokemon_goes_to_a_slot_and_is_opened()
     {
         var save = Fill(SaveFileType.B2W2);
         var before = Contents(save);
         ImportText(save, "Sparky (Pikachu) @ Light Ball\nLevel: 42\n- Thunderbolt");
-        var state = Ok(Call("import.edit", Json(new { save, item = 0 })));
-        Assert.True(state.GetProperty("dirty").GetBoolean());
+        var state = Ok(Call("import.edit", Json(new { save, item = 0 }))).GetProperty("pokemon");
         Assert.Equal("Sparky", state.GetProperty("nickname").GetString());
         Assert.Equal(1, state.GetProperty("at").GetProperty("slot").GetInt32()); // the first gap
-        Assert.Equal(before, Contents(save));
-        Set(save, "main", "level", 43);
-        Store(save);
-        Assert.Equal((42 + 1, "Sparky"), (Data(save).GetBoxSlotAtIndex(0, 1).CurrentLevel, Data(save).GetBoxSlotAtIndex(0, 1).Nickname));
-
-        // Over another Pokémon, which stays until the edit is stored.
-        ImportText(save, "Eevee");
-        state = Ok(Call("import.edit", Json(new { save, item = 0, at = At(0, 0) })));
-        Assert.True(state.GetProperty("dirty").GetBoolean());
         Assert.False(state.GetProperty("isNew").GetBoolean());
-        Assert.NotEqual((int)Species.Eevee, Data(save).GetBoxSlotAtIndex(0, 0).Species);
-        Store(save);
+        Set(save, "main", "level", 43);
+        Assert.Equal((43, "Sparky"), (Data(save).GetBoxSlotAtIndex(0, 1).CurrentLevel, Data(save).GetBoxSlotAtIndex(0, 1).Nickname));
+        Undo(save);
+        Undo(save);
+        Assert.Equal(before, Contents(save));
+
+        // Over another Pokémon.
+        ImportText(save, "Eevee");
+        Ok(Call("import.edit", Json(new { save, item = 0, at = At(0, 0) })));
         Assert.Equal((int)Species.Eevee, Data(save).GetBoxSlotAtIndex(0, 0).Species);
         Assert.Equal("no_import", ErrorCode(Call("import.edit", Json(new { save, item = 0 }))));
+        Undo(save);
+        Assert.Equal(before, Contents(save));
         Close(save);
     }
 
@@ -475,7 +472,7 @@ public class ExchangeTests(ITestOutputHelper output)
         Load(save);
         var reply = Ok(Call("pokemon.import", Json(new { save, page = "main", text = "Pikachu @ Light Ball\nTera Type: Flying\nTimid Nature\nEVs: 252 SpA / 252 Spe\n- Thunderbolt" })));
         Assert.Empty(reply.GetProperty("notes").EnumerateArray());
-        Assert.True(reply.GetProperty("pokemon").GetProperty("dirty").GetBoolean());
+        Assert.True(Dirty(reply.GetProperty("save")));
         var text = Showdown(save, null);
         Assert.Matches(@"^Pikachu( \([MF]\))? @ Light Ball\n", text);
         Assert.Contains("Tera Type: Flying", text);

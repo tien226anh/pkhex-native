@@ -15,25 +15,18 @@ internal sealed partial class PokemonEditor
 
     private void AddMain(FormBuilder form)
     {
-        var general = form.Section("",
-            form.Choice("species", "Species", _pk.Species, "species", SetSpecies),
-            form.Text("nickname", "Nickname", _pk.Nickname, _pk.MaxStringLengthNickname, SetNickname, SpecialText.GetCharacters(_pk.Context)),
-            form.Bool("nicknamed", "Has a nickname", _pk.IsNicknamed, SetNicknamed,
-                disabled: _pk is GBPKM && !_pk.IsNicknamed)).Fields; // these games only compare the name
+        var general = form.Section().Fields;
         AddForm(form, general);
+        general.Add(form.Int("exp", "Experience", _pk.EXP, 0, Experience.GetEXP(Experience.MaxLevel, _pk.PersonalInfo.EXPGrowth), exp => _pk.EXP = (uint)exp));
         if (Format >= 2)
             AddGender(form, general);
-        general.Add(form.Int("level", "Level", _pk.CurrentLevel, Experience.MinLevel, Experience.MaxLevel, level => _pk.CurrentLevel = (byte)level));
-        general.Add(form.Int("exp", "Experience", _pk.EXP, 0, Experience.GetEXP(Experience.MaxLevel, _pk.PersonalInfo.EXPGrowth), exp => _pk.EXP = (uint)exp));
-        if (Format >= 3)
+        if (Format >= 8)
+            general.Add(form.Choice("statNature", "Nature for stats", (int)_pk.StatAlignment, Lists.Natures, nature => _pk.StatAlignment = (Nature)nature));
+        if (_pk is PA9)
         {
-            general.Add(form.Choice("nature", "Nature", (int)_pk.Nature, Lists.Natures, SetNature));
-            if (Format >= 8)
-                general.Add(form.Choice("statNature", "Nature for stats", (int)_pk.StatAlignment, Lists.Natures, nature => _pk.StatAlignment = (Nature)nature));
-            AddAbility(form, general);
+            general.Add(form.Choice("abilitySlot", "Ability slot", _pk.AbilityNumber,
+                [new ComboItem("First", 1), new ComboItem("Second", 2), new ComboItem("Hidden", 4)], slot => _pk.AbilityNumber = slot));
         }
-        if (HasHeldItem)
-            general.Add(form.Choice("item", "Held item", _pk.HeldItem, "items", item => _pk.HeldItem = item));
         if (Format >= 2)
         {
             general.Add(form.Int("friendship", _pk.IsEgg ? "Egg cycles left" : "Friendship",
@@ -42,6 +35,8 @@ internal sealed partial class PokemonEditor
         general.Add(_pk is GBPKM
             ? FormBuilder.Info("language", "Language of the name", Lists.Languages.FirstOrDefault(item => item.Value == Language)?.Text ?? $"#{Language}")
             : form.Choice("language", "Language", Language, Lists.Languages, SetLanguage));
+        general.Add(form.Bool("nicknamed", "Has a nickname", _pk.IsNicknamed, SetNicknamed,
+            disabled: Format < 4 && !_pk.IsNicknamed)); // these games only compare the name
         if (Format >= 2)
             general.Add(form.Bool("egg", "Egg", _pk.IsEgg, SetEgg));
         if (_pk is PK5 pk5)
@@ -135,6 +130,9 @@ internal sealed partial class PokemonEditor
             return;
         var level = _pk.CurrentLevel;
         var ability = Format >= 3 ? AbilityIndex : 0;
+        // Games before generation 4 compare the name with the species, so this has to be known before it changes. In
+        // generation 1 and 2, PKHeX also takes the name of the species for a nickname if other bytes follow it.
+        var nicknamed = _pk is GBPKM ? !IsSpeciesName(_pk.Nickname) : _pk.IsNicknamed;
         _pk.Species = (ushort)species;
         _pk.Form = 0;
         if (_pk is IFormArgument)
@@ -143,7 +141,7 @@ internal sealed partial class PokemonEditor
         _pk.Gender = _pk.GetSaneGender();
         if (Format >= 3)
             _pk.RefreshAbility(Math.Min(ability, _pk.PersonalInfo.AbilityCount - 1));
-        if (!_pk.IsNicknamed)
+        if (!nicknamed)
             ResetNickname();
     }
 
@@ -251,6 +249,9 @@ internal sealed partial class PokemonEditor
 
     private void SetForm(int form, string[] forms)
     {
+        // Generation 6 changes these back when they go to a box.
+        if (form != 0 && Format == 6 && _at.Area != SlotAccess.Party && (Species)_pk.Species is Species.Furfrou or Species.Hoopa)
+            throw new BridgeException("invalid_value", $"In this game, {SlotMethods.GetSpeciesName(_pk)} only keeps this form in the party. Move it there first.");
         var (level, ability) = (_pk.CurrentLevel, Format >= 3 ? AbilityIndex : 0);
         if (_pk.Species == (int)Species.Unown && Format == 3)
             _pk.SetPIDUnown3((byte)form);
@@ -336,8 +337,6 @@ internal sealed partial class PokemonEditor
         {
             // Mega Evolution has changed which abilities are possible, so PKHeX offers all of them here.
             fields.Add(form.Choice("ability", "Ability", _pk.Ability, "abilities", ability => _pk.Ability = ability));
-            fields.Add(form.Choice("abilitySlot", "Ability slot", _pk.AbilityNumber,
-                [new ComboItem("First", 1), new ComboItem("Second", 2), new ComboItem("Hidden", 4)], slot => _pk.AbilityNumber = slot));
             return;
         }
         List<string> names = [.. Lists.GetAbilities(_pk.PersonalInfo).Select(item => item.Text)];

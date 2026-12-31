@@ -25,7 +25,12 @@ import platform.Foundation.dataTaskWithURL
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-actual fun platform() = Platform(recovery = Recovery(PlatformFile(FileKit.filesDir, "recovery")), downloader = ::download, player = ::play)
+actual fun platform() = Platform(
+    settings = SettingsFile(FileKit.filesDir),
+    recovery = Recovery(PlatformFile(FileKit.filesDir, "recovery")),
+    downloader = ::download,
+    player = ::play,
+)
 
 actual fun textClip(text: String) = ClipEntry.withPlainText(text)
 
@@ -52,7 +57,12 @@ private suspend fun download(url: String): String = suspendCancellableCoroutine 
             continuation.resume(text)
         } else {
             val reason = error?.localizedDescription ?: "The site answered with error $status."
-            continuation.resumeWithException(PkhexException("download_failed", "The team could not be downloaded. $reason"))
+            continuation.resumeWithException(
+                PkhexException(
+                    "download_failed",
+                    "The team could not be downloaded. $reason"
+                )
+            )
         }
     }
     continuation.invokeOnCancellation { task.cancel() }

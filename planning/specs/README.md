@@ -9,3 +9,4 @@ Phases: `00-explore`, `01-specify`, `02-plan`, `03-tasks`, `04-implement`, `done
 |---|---|---|---|---|
 | 002-feat-app-scaffold | feat | 04-implement | in progress | 2026-12-29 |
 | 003-feat-pkhex-features | feat | 04-implement | in progress | 2026-12-29 |
+| 004-feat-ui-redesign | feat | 04-implement | awaiting approval | 2026-12-30 |

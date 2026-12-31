@@ -72,7 +72,7 @@ class BoxScreenTest {
     }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil("\"$text\" is shown", 30_000) {
-        onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun ComposeUiTest.waitForSlot(description: String) = waitUntil("\"$description\" is shown", 30_000) {
@@ -204,7 +204,7 @@ class BoxScreenTest {
         onNodeWithText("Move to…").performClick()
         waitFor("Move Sparky: choose a slot.")
         onNodeWithContentDescription("Next box").performClick()
-        waitFor("Box 2 (")
+        waitFor("2 of 40")
         settle()
         screenshot("moving")
         slot("Slot 8:").performClick()
@@ -270,7 +270,7 @@ class BoxScreenTest {
         waitFor("Forest")
         onNodeWithText("Desert").performClick()
         onNodeWithText("Change").performClick()
-        waitFor("Friends (3/40)")
+        waitFor("3 of 40")
         settle()
         assertEquals("Friends", state.boxes.layout!!.boxes[2].name)
         assertEquals("Desert", state.boxes.layout!!.let { layout -> layout.wallpapers[layout.boxes[2].wallpaper!!].text })
@@ -285,6 +285,7 @@ class BoxScreenTest {
 
         onNodeWithContentDescription("Box options").performClick()
         onNodeWithText("Sort and change").performClick()
+                onNodeWithText("Delete").performScrollTo().performClick()
         onNodeWithText("Illegal").performScrollTo().performClick()
         waitFor("Delete Pokémon?")
         onNodeWithText("Delete").performClick()

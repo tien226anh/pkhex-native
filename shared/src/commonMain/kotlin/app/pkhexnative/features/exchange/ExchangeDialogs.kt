@@ -19,8 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +42,10 @@ import app.pkhexnative.core.FolderNames
 import app.pkhexnative.core.ImportItem
 import app.pkhexnative.core.ImportMode
 import app.pkhexnative.textClip
+import app.pkhexnative.ui.ActionButton
+import app.pkhexnative.ui.AppTextField
+import app.pkhexnative.ui.Heading
+import app.pkhexnative.ui.Icons
 import app.pkhexnative.ui.Sprite
 import app.pkhexnative.ui.SpriteKind
 import kotlinx.coroutines.launch
@@ -57,6 +60,7 @@ fun ExchangeDialogs(state: ExchangeState, box: BoxInfo?, hasParty: Boolean, dial
         is Exchange.EditorSet -> SetDialog("Paste a Showdown set", "Change", state::close, state::applySet) {
             Text("The Pokémon becomes what the set says. The rest, such as where it was met, stays.")
         }
+
         is Exchange.Export -> ExportDialog(state, current, dialogs)
         is Exchange.ExportBoxes -> if (box != null) ExportBoxesDialog(state, box, hasParty, dialogs)
         is Exchange.Text -> TextDialog(state, current, dialogs)
@@ -66,16 +70,23 @@ fun ExchangeDialogs(state: ExchangeState, box: BoxInfo?, hasParty: Boolean, dial
 }
 
 @Composable
-private fun ImportDialog(state: ExchangeState, dialogs: SystemDialogs) = SetDialog("Import Pokémon", "Read text", state::close, state::importText) {
-    Text("Files can be Pokémon, Mystery Gifts, battle videos, teams, box data or a .zip of these.")
-    Choice("Choose files", dialogs.importFiles)
-    Choice("Choose a picture of a QR code", dialogs.importPicture)
-    Text(if (state.canDownload) "Or paste Showdown sets, or a link to a team on Showdown or PokéPaste:" else "Or paste Showdown sets:")
-}
+private fun ImportDialog(state: ExchangeState, dialogs: SystemDialogs) =
+    SetDialog("Import Pokémon", "Read text", state::close, state::importText) {
+        Text("Files can be Pokémon, Mystery Gifts, battle videos, teams, box data or a .zip of these.")
+        Choice("Choose files", Icons.File, dialogs.importFiles)
+        Choice("Choose a picture of a QR code", Icons.named("picture"), dialogs.importPicture)
+        Text(if (state.canDownload) "Or paste Showdown sets, or a link to a team on Showdown or PokéPaste:" else "Or paste Showdown sets:")
+    }
 
 /** A dialog with a field for Showdown sets. */
 @Composable
-private fun SetDialog(title: String, accept: String, onClose: () -> Unit, onAccept: (String) -> Unit, content: @Composable () -> Unit) {
+private fun SetDialog(
+    title: String,
+    accept: String,
+    onClose: () -> Unit,
+    onAccept: (String) -> Unit,
+    content: @Composable () -> Unit
+) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
@@ -85,14 +96,15 @@ private fun SetDialog(title: String, accept: String, onClose: () -> Unit, onAcce
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 content()
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Showdown text") }, minLines = 4, maxLines = 10)
+                AppTextField(text, { text = it }, "Showdown text", minLines = 4, maxLines = 10)
             }
         },
     )
 }
 
 @Composable
-private fun Choice(text: String, onClick: () -> Unit) = OutlinedButton(onClick, Modifier.fillMaxWidth()) { Text(text) }
+private fun Choice(text: String, icon: ImageVector?, onClick: () -> Unit) =
+    ActionButton(text, onClick, Modifier.fillMaxWidth().padding(vertical = 3.dp), icon = icon)
 
 @Composable
 private fun ReviewDialog(state: ExchangeState, review: Exchange.Review, box: BoxInfo?) {
@@ -102,12 +114,20 @@ private fun ReviewDialog(state: ExchangeState, review: Exchange.Review, box: Box
     AlertDialog(
         onDismissRequest = state::close,
         confirmButton = {
-            TextButton({ state.store(mode, box?.index ?: 0) }, enabled = usable > 0 && box != null) { Text("Import $usable") }
+            TextButton(
+                { state.store(mode, box?.index ?: 0) },
+                enabled = usable > 0 && box != null
+            ) { Text("Import $usable") }
         },
         dismissButton = {
             TextButton(state::close) { Text("Cancel") }
             if (usable == 1) {
-                TextButton({ state.edit(list.items.indexOfFirst { it.pokemon != null }, review.at) }) { Text("Edit first") }
+                TextButton({
+                    state.edit(
+                        list.items.indexOfFirst { it.pokemon != null },
+                        review.at
+                    )
+                }) { Text("Edit first") }
             }
         },
         title = { Text("Import $usable Pokémon?") },
@@ -126,7 +146,10 @@ private fun ReviewDialog(state: ExchangeState, review: Exchange.Review, box: Box
 private fun Modes(mode: ImportMode, box: BoxInfo, boxes: Int?, onChoose: (ImportMode) -> Unit) = Column {
     Text("Put them in", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (boxes != null) FilterChip(mode == ImportMode.Exact, { onChoose(ImportMode.Exact) }, { Text("Their old slots") })
+        if (boxes != null) FilterChip(
+            mode == ImportMode.Exact,
+            { onChoose(ImportMode.Exact) },
+            { Text("Their old slots") })
         FilterChip(mode == ImportMode.Empty, { onChoose(ImportMode.Empty) }, { Text("Empty slots") })
         FilterChip(mode == ImportMode.Clear, { onChoose(ImportMode.Clear) }, { Text("Cleared boxes") })
     }
@@ -137,24 +160,36 @@ private fun Modes(mode: ImportMode, box: BoxInfo, boxes: Int?, onChoose: (Import
         ImportMode.Clear -> "This first deletes the Pokémon in ${box.name} and all boxes after it."
     }
     val harmless = mode == ImportMode.Empty
-    Text(text, style = MaterialTheme.typography.bodySmall, color = if (harmless) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (harmless) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+    )
 }
 
 @Composable
-private fun Found(item: ImportItem) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    val pokemon = item.pokemon
-    if (pokemon != null) Sprite(SpriteKind.Pokemon, pokemon.sprite, Modifier.size(44.dp, 36.dp))
-    Column(Modifier.weight(1f)) {
-        val title = if (pokemon == null) item.source else "${pokemon.name}${if (pokemon.shiny) " ★" else ""}, Lv. ${pokemon.level}"
-        Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-        val details = listOfNotNull(
-            if (pokemon?.legal == false) "Illegal" else null,
-            pokemon?.species?.takeIf { it != pokemon.name },
-        ) + item.notes
-        if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-        item.problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+private fun Found(item: ImportItem) =
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val pokemon = item.pokemon
+        if (pokemon != null) Sprite(SpriteKind.Pokemon, pokemon.sprite, Modifier.size(44.dp, 36.dp))
+        Column(Modifier.weight(1f)) {
+            val title =
+                if (pokemon == null) item.source else "${pokemon.name}${if (pokemon.shiny) " ★" else ""}, Lv. ${pokemon.level}"
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            val details = listOfNotNull(
+                if (pokemon?.legal == false) "Illegal" else null,
+                pokemon?.species?.takeIf { it != pokemon.name },
+            ) + item.notes
+            if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            item.problem?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
-}
 
 @Composable
 private fun ExportDialog(state: ExchangeState, export: Exchange.Export, dialogs: SystemDialogs) = AlertDialog(
@@ -163,9 +198,9 @@ private fun ExportDialog(state: ExchangeState, export: Exchange.Export, dialogs:
     title = { Text("Export ${export.name}") },
     text = {
         Column {
-            Choice("Save as a file") { state.exportFile(export.at, dialogs.saveFile) }
-            Choice("Showdown set") { state.showText(export.at, export.name) }
-            Choice("QR code") { state.showQr(export.at) }
+            Choice("Save as a file", Icons.File) { state.exportFile(export.at, dialogs.saveFile) }
+            Choice("Showdown set", Icons.Copy) { state.showText(export.at, export.name) }
+            Choice("QR code", Icons.named("picture")) { state.showQr(export.at) }
         }
     },
 )
@@ -186,33 +221,51 @@ private fun ExportBoxesDialog(state: ExchangeState, box: BoxInfo, hasParty: Bool
                     FilterChip(!all, { all = false }, { Text(box.name) })
                     FilterChip(all, { all = true }, { Text("All boxes") })
                 }
-                Heading("A file for each Pokémon")
+                Heading("A file for each Pokémon", Modifier.padding(top = 12.dp))
                 Options("Folders", FolderNames.entries, folders, { it.label }) { folders = it }
                 Options("Number before the name", FileNumbers.entries, numbers, { it.label }) { numbers = it }
                 if (state.canWriteFolders) {
-                    Choice("Save to a folder") { dialogs.chooseFolder { state.writeInto(it, index, folders, numbers) } }
+                    Choice("Save to a folder", Icons.Folder) {
+                        dialogs.chooseFolder {
+                            state.writeInto(
+                                it,
+                                index,
+                                folders,
+                                numbers
+                            )
+                        }
+                    }
                 }
-                Choice("Save as one .zip file") { state.exportArchive(index, folders, numbers, dialogs.saveFile) }
-                Heading("Other")
-                Choice("Box data (.bin), to restore it later") { state.exportBoxData(index, dialogs.saveFile) }
-                Choice("Showdown sets") { state.showBoxText(index, if (all) "All boxes" else box.name) }
-                if (hasParty) Choice("Showdown sets of the party", state::showPartyText)
+                Choice("Save as one .zip file", Icons.File) {
+                    state.exportArchive(
+                        index,
+                        folders,
+                        numbers,
+                        dialogs.saveFile
+                    )
+                }
+                Heading("Other", Modifier.padding(top = 12.dp))
+                Choice("Box data (.bin), to restore it later", Icons.Boxes) {
+                    state.exportBoxData(
+                        index,
+                        dialogs.saveFile
+                    )
+                }
+                Choice("Showdown sets", Icons.Copy) { state.showBoxText(index, if (all) "All boxes" else box.name) }
+                if (hasParty) Choice("Showdown sets of the party", Icons.Copy, state::showPartyText)
             }
         },
     )
 }
 
 @Composable
-private fun Heading(text: String) =
-    Text(text, Modifier.padding(top = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-
-@Composable
-private fun <T> Options(label: String, options: List<T>, chosen: T, name: (T) -> String, onChoose: (T) -> Unit) = Column(Modifier.padding(top = 4.dp)) {
-    Text(label, style = MaterialTheme.typography.bodySmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { FilterChip(it == chosen, { onChoose(it) }, { Text(name(it)) }) }
+private fun <T> Options(label: String, options: List<T>, chosen: T, name: (T) -> String, onChoose: (T) -> Unit) =
+    Column(Modifier.padding(top = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { FilterChip(it == chosen, { onChoose(it) }, { Text(name(it)) }) }
+        }
     }
-}
 
 @Composable
 private fun TextDialog(state: ExchangeState, shown: Exchange.Text, dialogs: SystemDialogs) {
@@ -236,7 +289,8 @@ private fun TextDialog(state: ExchangeState, shown: Exchange.Text, dialogs: Syst
         title = { Text(shown.title) },
         text = {
             // Drawing the sets of all boxes would take long, and nobody reads them here.
-            val visible = if (shown.text.length > MAX_VISIBLE) shown.text.take(MAX_VISIBLE).substringBeforeLast('\n') + "\n…" else shown.text
+            val visible = if (shown.text.length > MAX_VISIBLE) shown.text.take(MAX_VISIBLE)
+                .substringBeforeLast('\n') + "\n…" else shown.text
             SelectionContainer(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) { Text(visible) }
         },
     )
@@ -252,8 +306,19 @@ private fun QrDialog(state: ExchangeState, qr: Exchange.Qr, dialogs: SystemDialo
         Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             val picture = remember(qr) { qr.picture.decodeToImageBitmap() }
             // Its white border is part of the picture, so it can also be read in the dark theme.
-            Image(picture, "QR code", Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f), filterQuality = FilterQuality.None)
-            qr.lines.forEach { Text(it, Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodySmall) }
+            Image(
+                picture,
+                "QR code",
+                Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f),
+                filterQuality = FilterQuality.None
+            )
+            qr.lines.forEach {
+                Text(
+                    it,
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     },
 )

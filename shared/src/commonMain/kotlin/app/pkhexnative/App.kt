@@ -1,10 +1,9 @@
 package app.pkhexnative
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
@@ -18,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.features.boxes.BoxScreen
 import app.pkhexnative.features.exchange.ExchangeDialogs
@@ -51,9 +49,12 @@ fun rememberAppState(): AppState {
 
 @Composable
 fun App(state: AppState = rememberAppState()) {
-    val pokemonFiles = rememberFilePickerLauncher(FileKitType.File(), FileKitMode.Multiple()) { it?.let(state.exchange::importFiles) }
-    val picture = rememberFilePickerLauncher(FileKitType.Image) { it?.let { file -> state.exchange.importFiles(listOf(file)) } }
-    val pokemonFile = rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { it?.let(state.exchange::writeTo) }
+    val pokemonFiles =
+        rememberFilePickerLauncher(FileKitType.File(), FileKitMode.Multiple()) { it?.let(state.exchange::importFiles) }
+    val picture =
+        rememberFilePickerLauncher(FileKitType.Image) { it?.let { file -> state.exchange.importFiles(listOf(file)) } }
+    val pokemonFile =
+        rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { it?.let(state.exchange::writeTo) }
     var onFile by remember { mutableStateOf<(PlatformFile) -> Unit>({}) }
     val anyFile = rememberFilePickerLauncher { it?.let(onFile) }
     val anyPicture = rememberFilePickerLauncher(FileKitType.Image) { it?.let(onFile) }
@@ -111,13 +112,19 @@ class SystemDialogs(
 
 /** The whole app apart from the system's file dialogs. */
 @Composable
-fun AppContent(state: AppState, dialogs: SystemDialogs) = AppTheme {
+fun AppContent(state: AppState, dialogs: SystemDialogs, dark: Boolean = isSystemInDarkTheme()) = AppTheme(dark) {
     val find = dialogs.findSaves.takeIf { state.canSearch }
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.safeDrawingPadding()) {
             val search = state.search
             when {
-                search != null -> FoundSaves(search, { state.open(it.file) }, state::closeSearch, Modifier.fillMaxSize())
+                search != null -> FoundSaves(
+                    search,
+                    { state.open(it.file) },
+                    state::closeSearch,
+                    Modifier.fillMaxSize()
+                )
+
                 state.save == null -> Welcome(dialogs.open, find, Modifier.fillMaxSize())
                 else -> OpenSave(state, dialogs, find)
             }
@@ -131,10 +138,10 @@ fun AppContent(state: AppState, dialogs: SystemDialogs) = AppTheme {
 @Composable
 private fun OpenSave(state: AppState, dialogs: SystemDialogs, onFind: (() -> Unit)?) {
     val save = state.save ?: return
-    var destination by rememberSaveable { mutableStateOf(Destination.Boxes) }
-    val pokemon = state.editor.pokemon.takeIf { destination == Destination.Boxes }
+    var destination by rememberSaveable { mutableStateOf(Destination.Pokemon) }
+    val pokemon = state.editor.pokemon.takeIf { destination == Destination.Pokemon }
     // An imported Pokémon can be opened from anywhere.
-    LaunchedEffect(state.editor.pokemon == null) { if (state.editor.pokemon != null) destination = Destination.Boxes }
+    LaunchedEffect(state.editor.pokemon == null) { if (state.editor.pokemon != null) destination = Destination.Pokemon }
 
     state.forms.current?.let {
         SaveEditorScreen(it, state.forms, dialogs, enabled = !state.loading, Modifier.fillMaxSize())
@@ -145,18 +152,29 @@ private fun OpenSave(state: AppState, dialogs: SystemDialogs, onFind: (() -> Uni
         onGo = { destination = it },
         onBack = state.editor::close,
         Modifier.fillMaxSize(),
+        top = {
+            SaveHeader(
+                save,
+                enabled = !state.loading,
+                state::undo,
+                state::redo,
+                { state.export(dialogs.exportSave) })
+        },
         detail = pokemon?.let { { wide, modifier -> PokemonEditor(it, state.editor, wide, modifier) } },
     ) { wide, modifier ->
-        Column(modifier) {
-            SaveHeader(save, enabled = !state.loading, state::undo, state::redo, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp))
-            when (destination) {
-                Destination.Boxes ->
-                    BoxScreen(state.boxes, save.boxCount, enabled = !state.loading, pokemon?.at.takeIf { wide }, Modifier.weight(1f))
-                Destination.Save -> {
-                    val overwrite = { state.overwrite() }.takeIf { state.canOverwrite }
-                    val actions = SaveActions({ state.export(dialogs.exportSave) }, overwrite, dialogs.open, onFind, state::selectSlot, state.forms::open)
-                    SaveScreen(save, state.forms.available, enabled = !state.loading, actions, Modifier.weight(1f))
-                }
+        when (destination) {
+            Destination.Pokemon -> BoxScreen(
+                state.boxes,
+                save.boxCount,
+                enabled = !state.loading,
+                pokemon?.at.takeIf { wide },
+                modifier
+            )
+
+            Destination.SaveData -> {
+                val overwrite = { state.overwrite() }.takeIf { state.canOverwrite }
+                val actions = SaveActions(overwrite, dialogs.open, onFind, state::selectSlot, state.forms::open)
+                SaveScreen(save, state.forms.available, enabled = !state.loading, actions, modifier)
             }
         }
     }

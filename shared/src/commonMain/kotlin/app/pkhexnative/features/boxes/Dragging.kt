@@ -95,10 +95,18 @@ class Dragging {
 
     private fun find(position: Offset) = places.firstOrNull { it.coordinates?.contains(position) == true }
 
-    /** Belongs around everything that is marked. */
-    fun Modifier.area(onMenu: (SlotInfo) -> Unit, onDrop: (from: SlotInfo, to: SlotInfo, copy: Boolean, overwrite: Boolean) -> Unit) =
+    /**
+     * Belongs around everything that is marked.
+     *
+     * @param menuOpen while it is, a mouse that is nudged does not turn the sheet for fingers into a menu
+     */
+    fun Modifier.area(
+        menuOpen: () -> Boolean,
+        onMenu: (SlotInfo) -> Unit,
+        onDrop: (from: SlotInfo, to: SlotInfo, copy: Boolean, overwrite: Boolean) -> Unit
+    ) =
         onGloballyPositioned { area = it }.pointerInput(Unit) {
-            awaitPointerEventScope { while (true) follow(viewConfiguration.touchSlop / 2, onMenu, onDrop) }
+            awaitPointerEventScope { while (true) follow(viewConfiguration.touchSlop / 2, menuOpen, onMenu, onDrop) }
         }
 
     /** The slot where the button went down, until it is clear whether this is a click. */
@@ -111,13 +119,19 @@ class Dragging {
     }
 
     private suspend fun AwaitPointerEventScope.follow(
-        slop: Float, onMenu: (SlotInfo) -> Unit, onDrop: (SlotInfo, SlotInfo, Boolean, Boolean) -> Unit,
+        slop: Float,
+        menuOpen: () -> Boolean,
+        onMenu: (SlotInfo) -> Unit,
+        onDrop: (SlotInfo, SlotInfo, Boolean, Boolean) -> Unit,
     ) {
         // Before the slots get the event, so that a drag is not a click for them.
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val change = event.changes.first()
-        touch = change.type != PointerType.Mouse
-        if (touch) {
+        // A press on something above, such as a menu, also arrives here, but not as a press. A slot would take it for a click.
+        if (event.type != PointerEventType.Press && change.pressed && !change.previousPressed) change.consume()
+        val fingers = change.type != PointerType.Mouse
+        if (!menuOpen()) touch = fingers
+        if (touch || fingers) {
             under = null
             return
         }
@@ -132,13 +146,20 @@ class Dragging {
                     pressed = hovered?.takeIf { it.pokemon != null }?.let { it to change.position }
                 }
             }
+
             PointerEventType.Move, PointerEventType.Enter, PointerEventType.Exit -> {
                 val (slot, start) = pressed ?: return
                 if (drag == null && (change.position - start).getDistance() < slop) return
                 val keys = event.keyboardModifiers
-                drag = Drag(slot, change.position, copy = keys.isShiftPressed || !slot.editable, overwrite = keys.isAltPressed)
+                drag = Drag(
+                    slot,
+                    change.position,
+                    copy = keys.isShiftPressed || !slot.editable,
+                    overwrite = keys.isAltPressed
+                )
                 event.changes.forEach { it.consume() }
             }
+
             PointerEventType.Release -> {
                 val (dragged, to) = drag to target
                 val click = slowClick
@@ -151,7 +172,12 @@ class Dragging {
                 }
                 event.changes.forEach { it.consume() }
                 val keys = event.keyboardModifiers
-                if (to != null) onDrop(dragged.slot, to, keys.isShiftPressed || !dragged.slot.editable, keys.isAltPressed)
+                if (to != null) onDrop(
+                    dragged.slot,
+                    to,
+                    keys.isShiftPressed || !dragged.slot.editable,
+                    keys.isAltPressed
+                )
             }
         }
     }

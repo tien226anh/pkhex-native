@@ -15,7 +15,7 @@ Pokémon come in and go out as files, Showdown sets, QR codes and whole boxes, f
 from older games are converted where the games allow it. You can also drop files on the desktop window, or open them from
 another app on a phone. QR codes are read on the device. The app only goes online for a link to a team, after asking.
 
-The other parts of a save are under **Save**, which also lists what the app lacks for that game. An editor's changes reach
+The other parts of a save are under **Save data**, which also lists what the app lacks for that game. An editor's changes reach
 the save together when you choose Apply, as one step to undo.
 
 ## Get started

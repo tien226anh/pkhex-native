@@ -31,9 +31,19 @@ data class FormSection(
 @Serializable
 data class FormTable(val columns: List<String>, val rows: List<FormRow>)
 
-/** One cell per column. Null leaves a gap. [picture] is a folder and a name, for example "item/4". */
+/**
+ * One cell per column. Null leaves a gap.
+ *
+ * @property picture a folder and a name, for example "item/4"
+ * @property trend [UP] or [DOWN] if something raises or lowers the row, for example a nature
+ */
 @Serializable
-data class FormRow(val label: String, val cells: List<FormField?>, val picture: String? = null)
+data class FormRow(val label: String, val cells: List<FormField?>, val picture: String? = null, val trend: String? = null) {
+    companion object {
+        const val UP = "up"
+        const val DOWN = "down"
+    }
+}
 
 @Serializable
 data class FormField(
@@ -44,6 +54,7 @@ data class FormField(
     /** The name of the value, for choices, or an explanation of it. */
     val display: String? = null,
     val min: Long? = null,
+    /** The highest number allowed. For [INFO], the value is a number and this is the end of its scale. */
     val max: Long? = null,
     val maxLength: Int? = null,
     /** The name of a list in [FormPage.lists], or one for [PkhexCore.list]. Short lists come as [options] instead. */

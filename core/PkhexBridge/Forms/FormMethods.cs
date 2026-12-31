@@ -5,7 +5,7 @@ namespace PkhexBridge;
 /// <param name="Later">What PKHeX also offers for this save, but this app does not yet.</param>
 internal sealed record SaveEditorList(IReadOnlyList<SaveEditorInfo> Editors, IReadOnlyList<string> Later);
 
-internal sealed record SaveEditorInfo(string Id, string Title);
+internal sealed record SaveEditorInfo(string Id, string Title, string Group, string About, string Icon);
 
 internal sealed record FormOpenArgs(int Save, string Editor);
 
@@ -74,7 +74,7 @@ internal static class FormMethods
         var save = Sessions.Get(args.Save).Save;
         var offered = SaveEditors.GetOffered(save);
         return new SaveEditorList(
-            [.. offered.Where(editor => editor.IsReady(save)).Select(editor => new SaveEditorInfo(editor.Id, editor.Title))],
+            [.. offered.Where(editor => editor.IsReady(save)).Select(editor => new SaveEditorInfo(editor.Id, editor.Title, editor.Group, editor.About, editor.Icon))],
             [.. offered.Where(editor => !editor.IsReady(save) && !editor.IsElsewhere).Select(editor => editor.Title)]);
     }
 

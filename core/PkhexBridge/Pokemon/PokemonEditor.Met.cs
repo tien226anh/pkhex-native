@@ -26,7 +26,7 @@ internal sealed partial class PokemonEditor
             fields.Add(form.Choice("version", "Game", (int)_pk.Version, "games", SetVersion));
             if (_pk is IBattleVersion battle)
                 fields.Add(form.Choice("battleVersion", "Battle version", (int)battle.BattleVersion, "battleGames", version => battle.BattleVersion = (GameVersion)version));
-            fields.Add(form.Choice("ball", "Ball", _pk.Ball, Lists.Balls, ball => _pk.Ball = (byte)ball));
+            fields.Add(form.Choice("ball", "Ball", _pk.Ball, Lists.Balls, ball => _pk.Ball = (byte)ball) with { Picture = _pk.Ball == 0 ? null : $"ball/{_pk.Ball}" });
         }
         fields.Add(form.Choice("metLocation", "Met at", _pk.MetLocation, Lists.Locations(LocationVersion, _pk.Context, egg: false), location => _pk.MetLocation = (ushort)location));
         // Generation 2 has 6 bits for the level, later ones 7.

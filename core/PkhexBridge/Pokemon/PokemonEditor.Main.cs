@@ -17,14 +17,12 @@ internal sealed partial class PokemonEditor
     {
         var general = form.Section("",
             form.Choice("species", "Species", _pk.Species, "species", SetSpecies),
-            form.Text("nickname", "Nickname", _pk.Nickname, _pk.MaxStringLengthNickname, SetNickname, SpecialText.GetCharacters(_pk.Context)),
-            form.Bool("nicknamed", "Has a nickname", _pk.IsNicknamed, SetNicknamed,
-                disabled: _pk is GBPKM && !_pk.IsNicknamed)).Fields; // these games only compare the name
+            form.Text("nickname", "Nickname", _pk.Nickname, _pk.MaxStringLengthNickname, SetNickname, SpecialText.GetCharacters(_pk.Context))).Fields;
         AddForm(form, general);
-        if (Format >= 2)
-            AddGender(form, general);
         general.Add(form.Int("level", "Level", _pk.CurrentLevel, Experience.MinLevel, Experience.MaxLevel, level => _pk.CurrentLevel = (byte)level));
         general.Add(form.Int("exp", "Experience", _pk.EXP, 0, Experience.GetEXP(Experience.MaxLevel, _pk.PersonalInfo.EXPGrowth), exp => _pk.EXP = (uint)exp));
+        if (Format >= 2)
+            AddGender(form, general);
         if (Format >= 3)
         {
             general.Add(form.Choice("nature", "Nature", (int)_pk.Nature, Lists.Natures, SetNature));
@@ -33,7 +31,7 @@ internal sealed partial class PokemonEditor
             AddAbility(form, general);
         }
         if (HasHeldItem)
-            general.Add(form.Choice("item", "Held item", _pk.HeldItem, "items", item => _pk.HeldItem = item));
+            general.Add(form.Choice("item", "Held item", _pk.HeldItem, "items", item => _pk.HeldItem = item) with { Picture = SpriteName.GetItem(_pk) is { } picture && _pk.HeldItem != 0 ? $"item/{picture}" : null });
         if (Format >= 2)
         {
             general.Add(form.Int("friendship", _pk.IsEgg ? "Egg cycles left" : "Friendship",
@@ -42,6 +40,8 @@ internal sealed partial class PokemonEditor
         general.Add(_pk is GBPKM
             ? FormBuilder.Info("language", "Language of the name", Lists.Languages.FirstOrDefault(item => item.Value == Language)?.Text ?? $"#{Language}")
             : form.Choice("language", "Language", Language, Lists.Languages, SetLanguage));
+        general.Add(form.Bool("nicknamed", "Has a nickname", _pk.IsNicknamed, SetNicknamed,
+            disabled: _pk is GBPKM && !_pk.IsNicknamed)); // these games only compare the name
         if (Format >= 2)
             general.Add(form.Bool("egg", "Egg", _pk.IsEgg, SetEgg));
         if (_pk is PK5 pk5)

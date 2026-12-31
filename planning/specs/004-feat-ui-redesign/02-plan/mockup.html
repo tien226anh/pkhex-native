@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!-- Mockup for work item 004. Shows the pictures only after `mise run sprites`, because they are not part of the repository. -->
+<html lang="en"><head><meta charset="utf-8"><title>PKHeX Native: design mockup</title>
+<style>
+.light{--bg:#E9EDF0;--panel:#FFFFFF;--well:#F1F4F6;--slot:#E9EEF1;--line:#D5DCE1;--ink:#17222B;--soft:#566570;--accent:#00617A;--on:#FFFFFF;--accentsoft:#D2ECF3;--good:#1B7043;--goodsoft:#D9F0E2;--bad:#B3261E;--badsoft:#FBE1DE;--gold:#A86A00;--tint:24%}
+.dark{--bg:#0F161B;--panel:#182229;--well:#212D35;--slot:#202B33;--line:#2F3D46;--ink:#E8EEF1;--soft:#9DADB7;--accent:#62CFE8;--on:#00323F;--accentsoft:#14414E;--good:#7FD6A2;--goodsoft:#16402A;--bad:#FFB1A8;--badsoft:#5A1F1A;--gold:#F0BE5A;--tint:30%}
+*{box-sizing:border-box}
+body{margin:0;background:#8794A0;font:15px/1.35 -apple-system,"Segoe UI",Roboto,sans-serif;padding:32px;font-variant-numeric:tabular-nums}
+body>h2{color:#fff;font-size:20px;margin:36px 0 12px}body>h2:first-child{margin-top:0}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.win{background:var(--bg);color:var(--ink);overflow:hidden;border-radius:12px;display:flex;flex-direction:column}
+.desk{width:1240px;height:800px}.phone{width:390px;height:800px;border-radius:28px;position:relative}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.soft{color:var(--soft)}.grow{flex:1;min-width:0}.small{font-size:13px}
+/* top bar */
+.top{display:flex;align-items:center;gap:8px;padding:12px 16px 10px}
+.top b{font-size:19px;letter-spacing:-.2px}.top .state{font-size:13px;color:var(--gold)}
+.ib{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--ink)}.ib.off{opacity:.35}
+.btn{height:40px;padding:0 16px;border-radius:10px;background:var(--accent);color:var(--on);display:inline-flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
+.btn.q{background:var(--accentsoft);color:var(--ink);font-weight:500}.btn.line{background:none;border:1px solid var(--line);color:var(--ink);font-weight:500}
+/* rail and bar */
+.body{flex:1;display:flex;min-height:0}
+.rail{width:88px;padding:4px 8px;display:flex;flex-direction:column;gap:4px}
+.nav{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;padding:9px 0;border-radius:12px;color:var(--soft)}
+.nav.on{background:var(--accentsoft);color:var(--ink);font-weight:600}
+.bar{display:flex;gap:8px;padding:6px 16px 14px;background:var(--panel);border-top:1px solid var(--line)}.bar .nav{flex:1;padding:6px 0}
+/* boxes */
+.boxes{flex:1;min-width:0;padding:0 16px 16px 4px;display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--panel);border-radius:16px;padding:12px}
+.bh{display:flex;align-items:center;gap:2px;margin-bottom:8px}.bh b{font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.slot{background:var(--slot);border-radius:10px;height:var(--h,82px);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.slot img{height:calc(var(--h,82px) - 10px);max-width:none;margin:-12px -20px -2px;object-fit:contain}
+.slot span{font-size:11.5px;color:var(--soft);line-height:14px}
+.slot.sel{outline:2.5px solid var(--accent);background:var(--accentsoft)}
+.slot.sel span{color:var(--ink)}
+.slot{overflow:hidden}.slot i{position:absolute;top:5px;font-style:normal;font-size:12px;line-height:14px}
+.slot .sh{right:6px;color:var(--gold)}.slot .il{left:5px;width:15px;height:15px;border-radius:50%;background:var(--bad);color:var(--panel);text-align:center;font-weight:800;font-size:11px;line-height:15px}
+/* editor */
+.ed{width:460px;margin:0 16px 16px 0;background:var(--panel);border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+.phone .ed{width:auto;margin:0;flex:1;border-radius:0;min-height:0}
+.hero{display:flex;gap:14px;align-items:center;padding:14px 16px;background:linear-gradient(100deg,color-mix(in srgb,var(--t1) var(--tint),var(--panel)),color-mix(in srgb,var(--t2) var(--tint),var(--panel)))}
+.hero img.p{width:136px;height:112px;margin:-20px -14px -8px -18px;image-rendering:pixelated}
+.hero h1{font-size:23px;line-height:26px;margin:0 0 3px;letter-spacing:-.3px}
+.tags{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.tag{font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:7px;display:inline-flex;gap:5px;align-items:center}
+.tag.good{background:var(--goodsoft);color:var(--good)}.tag.bad{background:var(--badsoft);color:var(--bad)}
+.type{color:#fff;background:var(--c)}
+.tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line);overflow:hidden}
+.tab{padding:7px 11px;border-radius:9px;color:var(--soft);font-size:14px;white-space:nowrap}.tab.on{background:var(--accentsoft);color:var(--ink);font-weight:600}
+.scroll{flex:1;min-height:0;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:18px}
+.sec h3{font-size:14px;margin:0 0 8px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.full{grid-column:1/-1}
+.f{background:var(--well);border-radius:10px;padding:7px 12px 8px;min-height:54px;display:flex;align-items:center;gap:8px}
+.f small{display:block;font-size:12px;color:var(--soft);line-height:16px}.f>div{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f svg{width:16px;height:16px;color:var(--soft)}.f img{height:26px}
+.sw{width:42px;height:26px;border-radius:13px;background:var(--line);position:relative;flex:none!important}.sw:after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:var(--panel);top:3px;left:3px}.sw.on{background:var(--accent)}.sw.on:after{left:19px}
+.foot{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);background:var(--panel)}
+/* stats */
+.st{display:grid;grid-template-columns:62px 1fr 38px 50px 54px;gap:8px;align-items:center;font-size:14px;margin-bottom:6px}
+.st .n{background:var(--well);border-radius:8px;height:38px;display:grid;place-items:center}.st .hd{font-size:12px;color:var(--soft);text-align:center}
+.barr{height:10px;border-radius:5px;background:var(--well);overflow:hidden}.barr div{height:100%;border-radius:5px;background:var(--accent)}
+.up{color:var(--bad)}.dn{color:var(--accent)}
+.mv{display:flex;align-items:center;gap:10px;background:var(--well);border-radius:10px;padding:9px 12px;margin-bottom:8px}.mv img{width:28px;height:28px}
+/* save data */
+.list{padding:0 16px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0;overflow:hidden}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin-top:10px}.kv small{display:block;color:var(--soft);font-size:12px}
+.find{flex:none;display:flex;gap:8px;align-items:center;background:var(--panel);border-radius:12px;height:46px;padding:0 14px;color:var(--soft)}
+.grp h3{font-size:14px;margin:0 0 6px;padding-left:2px}
+.items{background:var(--panel);border-radius:14px;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:9px 12px}.li+.li{border-top:1px solid var(--line)}
+.li .ic{width:36px;height:36px;border-radius:10px;background:var(--accentsoft);display:grid;place-items:center}.li small{display:block;color:var(--soft);font-size:12.5px}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start}
+.sheet{position:absolute;inset:auto 0 0 0;background:var(--panel);border-radius:22px 22px 0 0;overflow:hidden;box-shadow:0 -8px 40px #0006}
+.dim{position:absolute;inset:0;background:#0007}
+.acts{display:grid;grid-template-columns:repeat(5,1fr);padding:10px 8px 18px}.acts div{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12.5px}
+.acts span{width:46px;height:46px;border-radius:14px;background:var(--well);display:grid;place-items:center}
+.step{display:flex;align-items:center;background:var(--well);border-radius:10px}.step span{width:38px;height:38px;display:grid;place-items:center;color:var(--accent);font-size:20px}.step b{width:38px;text-align:center;font-weight:600}
+</style></head><body>
+<script>
+const S='../../../../core/out/sprites/files/sprites/';
+const TC={Bug:'#7E9A1F',Fire:'#D9581C',Grass:'#3F8F3A',Water:'#2F78C4',Dragon:'#5A55C8',Electric:'#A98200'};
+const I={boxes:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',save:'<path d="M6 3h12v18l-6-3-6 3z"/>',undo:'<path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3-3M9 7l3 3"/>',redo:'<path d="M15 7H9a5 5 0 0 0 0 10h7M15 7l-3-3M15 7l-3 3"/>',prev:'<path d="M15 5l-7 7 7 7"/>',next:'<path d="M9 5l7 7-7 7"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M12 15V3M8 7l4-4 4 4M5 13v7h14v-7"/>',more:'<path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/>',sort:'<path d="M4 6h13M4 12h9M4 18h5M18 11v8M15 16l3 3 3-3"/>',plus:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',move:'<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',copy:'<path d="M8 8h12v12H8zM4 16V4h12"/>',del:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',find:'<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',man:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',bag:'<path d="M5 8h14l1 13H4zM9 8V5a3 3 0 0 1 6 0v3"/>',dex:'<path d="M5 3h14v18H5zM5 10h14M9 6.5h.01M12 14v4"/>',gift:'<path d="M4 9h16v4H4zM6 13v8h12v-8M12 9v12M12 9C8 9 7 4 10 4c2 0 2 5 2 5s0-5 2-5c3 0 2 5-2 5"/>',map:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',cup:'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H4c0 4 1 5 4 5M17 5h3c0 4-1 5-4 5M12 14v4M8 21h8M12 18v3"/>',code:'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',ok:'<path d="M5 12l5 5 9-10"/>',mail:'<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>',flag:'<path d="M5 21V4h13l-3 4 3 4H5"/>',egg:'<path d="M12 3c4 0 7 7 7 11a7 7 0 0 1-14 0c0-4 3-11 7-11z"/>'};
+const i=n=>`<svg viewBox="0 0 24 24">${I[n]}</svg>`;
+const mon=[[503,55],[571,62,'s'],[637,70],[612,58],[609,55],[530,60],[448,50],[25,50,'s','!'],[133,12],[59,48],[579,54],[553,57],[149,55],[0],[131,44],[0],[598,61],[534,50],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]];
+const slot=(m,k,sel)=>m[0]?`<div class="slot ${k==sel?'sel':''}"><img src="${S}pokemon/${m[0]}${m[2]=='s'?'s':''}.png">${m[2]=='s'?'<i class="sh">★</i>':''}${m[3]?'<i class="il">!</i>':''}<span>Lv. ${m[1]}</span></div>`:'<div class="slot"></div>';
+const grid=(a,h,sel)=>`<div class="grid" style="--h:${h}px">${a.map((m,k)=>slot(m,k,sel)).join('')}</div>`;
+const party=[mon[2],mon[0],mon[1],[0],[0],[0]];
+const top_=(sub)=>`<div class="top"><div class="grow"><b>Black 2</b><div class="state">${sub}</div></div><div class="ib">${i('undo')}</div><div class="ib off">${i('redo')}</div><div class="btn">${i('out')}Export</div></div>`;
+const nav=(on,c)=>`<div class="${c}"><div class="nav ${on==0?'on':''}">${i('boxes')}Pokémon</div><div class="nav ${on==1?'on':''}">${i('bag')}Save data</div></div>`;
+const boxHead=w=>`<div class="bh"><div class="ib off">${i('prev')}</div><div class="ib">${i('next')}</div><b>Box 1</b><span class="soft" style="margin-left:6px">1 of 24</span>${i('down').replace('<svg','<svg style="width:16px;margin-left:4px"')}<div class="grow"></div>${w?`<div class="btn line" style="margin-right:6px">${i('sort')}Sort</div><div class="btn line" style="margin-right:2px">${i('plus')}Import</div>`:`<div class="ib">${i('sort')}</div>`}<div class="ib">${i('more')}</div></div>`;
+const f=(l,v,o={})=>`<div class="f ${o.full?'full':''}">${o.img?`<img src="${S}${o.img}.png">`:''}<div><small>${l}</small>${v}</div>${o.pick?i('down'):''}${o.sw!=null?`<span class="sw ${o.sw?'on':''}"></span>`:''}</div>`;
+const sw=(l,on)=>`<div class="f"><div>${l}</div><span class="sw ${on?'on':''}"></span></div>`;
+const hero=()=>`<div class="hero" style="--t1:${TC.Bug};--t2:${TC.Fire}"><img class="p" src="${S}pokemon/637.png"><div class="grow"><h1>Volcarona</h1><div class="small">Level 70, male, in Box 1</div><div class="tags"><span class="tag type" style="--c:${TC.Bug}">Bug</span><span class="tag type" style="--c:${TC.Fire}">Fire</span><span class="tag good">${i('ok').replace('<svg','<svg style="width:13px;height:13px;stroke-width:3"')}Legal</span></div></div></div>`;
+const tabs=on=>`<div class="tabs">${['Main','Stats','Moves','Met','Trainer','Ribbons','More'].map(t=>`<div class="tab ${t==on?'on':''}">${t}</div>`).join('')}</div>`;
+const main=`<div class="scroll"><div class="sec"><div class="f2">${f('Species','Volcarona',{pick:1})}${f('Nickname','Volcarona')}${f('Level','70')}${f('Experience','428750')}${f('Gender','Male',{pick:1})}${f('Nature','Timid',{pick:1})}${f('Ability','Flame Body',{pick:1})}${f('Held item','Leftovers',{pick:1,img:'item/234'})}${f('Friendship','255')}${f('Language','English',{pick:1})}${sw('Nickname is set',0)}${sw('Egg',0)}</div></div><div class="sec"><h3>Personality</h3><div class="f2">${f('PID','6A41C09B')}<div class="btn q" style="height:54px;justify-content:center">New PID</div></div></div></div>`;
+const st=[['HP',221,.62,31,4],['Attack',99,.28,31,0,'dn'],['Defense',117,.33,31,0],['Sp. Atk',259,.73,31,252],['Sp. Def',173,.49,31,0],['Speed',231,.65,31,252,'up']];
+const stats=`<div class="scroll"><div class="sec"><div class="st"><span></span><span></span><span class="hd">Total</span><span class="hd">IV</span><span class="hd">EV</span></div>${st.map(s=>`<div class="st"><span class="${s[5]||''}">${s[0]}${s[5]?(s[5]=='up'?' +':' −'):''}</span><div class="barr"><div style="width:${s[2]*100}%"></div></div><b style="text-align:right">${s[1]}</b><div class="n">${s[3]}</div><div class="n">${s[4]}</div></div>`).join('')}<div class="small soft" style="margin:12px 0 5px;display:flex"><span class="grow">EVs used</span>508 of 510</div><div class="barr"><div style="width:99%"></div></div></div><div style="display:flex;gap:8px"><div class="btn q">Best IVs</div><div class="btn q">Clear EVs</div><div class="btn line">More</div></div><div class="sec"><h3>Hidden Power</h3><div class="f2">${f('Type','Dark',{pick:1,img:'type/16'})}${f('Strength','70')}</div></div></div>`;
+const moves=`<div class="scroll"><div class="sec">${[['Quiver Dance','06','32'],['Fiery Dance','09','16'],['Bug Buzz','06','16'],['Giga Drain','11','16']].map(m=>`<div class="mv"><img src="${S}type/${m[1]}.png"><div class="grow"><b style="font-weight:600">${m[0]}</b><div class="small soft">PP ${m[2]} of ${m[2]}, 3 PP Ups</div></div>${i('down')}</div>`).join('')}<div style="display:flex;gap:8px;margin-top:4px"><div class="btn q">Suggest moves</div><div class="btn line">Restore PP</div></div></div><div class="sec"><h3>Relearn moves</h3><div class="soft small">This game does not store them.</div></div></div>`;
+const foot=`<div class="foot"><div class="btn line">${i('out')}</div><div class="btn line">${i('del')}</div><div class="grow small soft" style="text-align:right">Edited</div><div class="btn">Save to box</div></div>`;
+const G=[['Trainer',[['man','Trainer info','Name, money, badges, play time'],['bag','Items','Every pocket of the bag'],['dex','Pokédex','Seen, caught and forms'],['cup','Medals','255 medals and the habitat list']]],['Places and events',[['map','Join Avenue','Shops, visitors and fans'],['map','Unity Tower','Places on the Geonet and floors'],['egg','Daycare','Eggs and experience'],['flag','Event flags','What has happened in the story']]],['Gifts and online',[['gift','Mystery Gifts','Received and waiting cards'],['mail','Mailbox','Letters and their senders'],['out','Global Link','Dream World items and furniture'],['copy','Downloads','C-Gear skins, videos, musicals']]]];
+const grp=g=>`<div class="grp"><h3>${g[0]}</h3><div class="items">${g[1].map(x=>`<div class="li"><div class="ic">${i(x[0])}</div><div class="grow">${x[1]}<small>${x[2]}</small></div><span class="soft">${i('next')}</span></div>`).join('')}</div></div>`;
+const card=`<div class="panel" style="padding:14px 16px"><div style="display:flex;align-items:center;gap:8px"><div class="grow"><b style="font-size:18px">Hilda</b><div class="small soft">black2.sav, checksums valid</div></div><div class="btn line">Open another</div></div><div class="kv"><div><small>Trainer ID</small>12345</div><div><small>Play time</small>84:12:09</div><div><small>Pokédex</small>312 caught</div></div></div>`;
+const find=`<div class="find">${i('find')}Find something to edit</div>`;
+const desk=(th)=>`<div class="win desk ${th}">${top_('Not exported yet')}<div class="body">${nav(0,'rail')}<div class="boxes"><div class="panel">${boxHead(1)}${grid(mon,84,2)}</div><div class="panel"><div class="bh" style="padding-left:4px"><b>Party</b></div>${grid(party,84)}</div></div><div class="ed">${hero()}${tabs('Main')}${main}${foot}</div></div></div>`;
+const phoneBoxes=th=>`<div class="win phone ${th}">${top_('Not exported yet')}<div class="boxes" style="padding:0 12px;gap:10px"><div class="panel" style="padding:10px">${boxHead(0)}${grid(mon,72)}</div><div class="panel" style="padding:10px"><div class="bh" style="padding-left:4px"><b>Party</b></div>${grid(party,72)}</div></div>${nav(0,'bar')}</div>`;
+const phoneEd=(th,t,b)=>`<div class="win phone ${th}"><div class="top" style="padding:8px 8px 6px"><div class="ib">${i('prev')}</div><b class="grow" style="font-size:16px">Box 1, slot 3</b><div class="ib">${i('more')}</div></div><div class="ed">${hero()}${tabs(t)}${b}${foot}</div></div>`;
+const phoneSave=th=>`<div class="win phone ${th}">${top_('Not exported yet')}<div class="list">${card}${find}${G.map(grp).join('')}</div>${nav(1,'bar')}</div>`;
+const sheet=th=>`<div class="win phone ${th}">${top_('Not exported yet')}<div class="boxes" style="padding:0 12px"><div class="panel" style="padding:10px">${boxHead(0)}${grid(mon,72,7)}</div></div><div class="dim"></div><div class="sheet"><div class="hero" style="--t1:${TC.Electric};--t2:${TC.Electric}"><img class="p" src="${S}pokemon/25s.png"><div class="grow"><h1>Sparky <span style="color:var(--gold)">★</span></h1><div class="small">Pikachu, level 50, Hardy</div><div class="tags"><span class="tag type" style="--c:${TC.Electric}">Electric</span><span class="tag bad">7 problems</span></div></div></div><div class="acts"><div><span>${i('edit')}</span>Edit</div><div><span>${i('move')}</span>Move</div><div><span>${i('copy')}</span>Copy</div><div><span>${i('out')}</span>Export</div><div style="color:var(--bad)"><span>${i('del')}</span>Delete</div></div><div style="padding:0 16px 22px"><div class="f" style="background:var(--badsoft)"><div style="white-space:normal"><b>Why it is not legal</b><div class="small">It has no moves, and it cannot come from this game.</div></div>${i('next')}</div></div></div></div>`;
+const it=[[1,'Master Ball',1],[234,'Leftovers',4],[50,'Rare Candy',42],[23,'Full Restore',18],[29,'Max Revive',9],[79,'Repel',30]];
+const items=th=>`<div class="win phone ${th}"><div class="top" style="padding:8px 16px 6px 8px"><div class="ib">${i('prev')}</div><b class="grow">Items</b><div class="ib">${i('more')}</div><div class="btn">Apply</div></div><div class="tabs">${['Items','Medicine','TMs','Berries','Key items'].map((t,k)=>`<div class="tab ${k?'':'on'}">${t}</div>`).join('')}</div><div class="list" style="padding-top:12px">${find.replace('Find something to edit','Find an item')}<div class="items">${it.map(x=>`<div class="li"><img src="${S}item/${x[0]}.png" style="width:32px;height:32px;object-fit:contain"><div class="grow">${x[1]}</div><div class="step"><span>−</span><b>${x[2]}</b><span>+</span></div></div>`).join('')}</div><div style="display:flex;gap:8px"><div class="btn q">${i('plus')}Add an item</div><div class="btn line">Whole pocket</div></div></div></div>`;
+const deskSave=th=>`<div class="win desk ${th}" style="height:640px">${top_('Not exported yet')}<div class="body">${nav(1,'rail')}<div class="list" style="padding:0 16px 0 4px">${card}${find}<div class="cols">${G.map(grp).join('')}</div></div></div></div>`;
+document.write(`<h2>Computer</h2><div class="row">${desk('light')}${desk('dark')}${deskSave('light')}</div><h2>Phone</h2><div class="row">${phoneBoxes('light')}${sheet('light')}${phoneEd('light','Main',main)}${phoneEd('light','Stats',stats)}${phoneEd('light','Moves',moves)}${phoneSave('light')}${items('light')}</div><h2>Phone, dark</h2><div class="row">${phoneBoxes('dark')}${phoneEd('dark','Stats',stats)}${phoneSave('dark')}${sheet('dark')}</div>`);
+</script></body></html>

@@ -99,14 +99,12 @@ internal sealed partial class PokemonEditor
 
     private List<PageInfo> GetPages()
     {
-        List<PageInfo> pages = [new("main", "Main")];
+        List<PageInfo> pages = [new("main", "Main"), new("stats", "Stats"), new("moves", "Moves")];
         if (Format >= 2)
             pages.Add(new("met", "Met"));
-        pages.Add(new("stats", "Stats"));
-        pages.Add(new("moves", "Moves"));
+        pages.Add(new("trainer", "Trainer"));
         if (Format >= 3)
             pages.Add(new("cosmetic", "Cosmetic"));
-        pages.Add(new("trainer", "Trainer"));
         pages.Add(new("legality", "Legality"));
 
         pages.Add(new("text", "Special text", "main"));
@@ -159,7 +157,8 @@ internal sealed partial class PokemonEditor
         if (!pages.Exists(info => info.Id == page))
             page = "main";
         return new PokemonState(_at, SlotAccess.Describe(_at), _isNew, Dirty, _pk.Species, SlotMethods.GetSpeciesName(_pk), _pk.Nickname, _pk.CurrentLevel, _pk.IsShiny, _pk.IsEgg,
-            Legality.Valid, pages, Create(page).Build(page));
+            Legality.Valid, Legality.Valid ? 0 : Lines(Legality.Report()).Length, SpriteName.Get(_pk, Save), TypeInfo.Get(Save, _pk),
+            _pk.Species == 0 || Format < 2 ? null : _pk.Gender switch { 0 => "Male", 1 => "Female", _ => null }, pages, Create(page).Build(page));
     }
 
     /// <summary>Applies one change. If it fails, nothing changes.</summary>
@@ -258,6 +257,8 @@ internal sealed partial class PokemonEditor
         _session.Box = box is null ? _session.Box : _at.Group;
         // PKHeX may adapt the Pokémon to the save, so show what is really there.
         _pk = SlotAccess.Read(Save, _at).Clone();
+        if (!_pk.PartyStatsPresent)
+            UpdateStats();
         (_stored, _isNew) = (GetContent(), false);
         Forget();
         _trainerChanged = _handlerChanged = false;

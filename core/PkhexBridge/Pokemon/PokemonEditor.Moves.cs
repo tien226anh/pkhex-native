@@ -66,12 +66,12 @@ internal sealed partial class PokemonEditor
         if (move == 0)
         {
             cells.AddRange(hasPpUps ? [null, null] : [null]);
-            return new FormRow($"{number}", cells);
+            return new FormRow("", cells);
         }
         cells.Add(form.Int($"pp{index}", $"Move {number} PP", pp, 0, Math.Max(pp, _pk.GetMovePP(move, ups)), value => SetPp(index, (int)value)));
         if (hasPpUps)
             cells.Add(form.Int($"ppUps{index}", $"Move {number} PP Ups", ups, 0, Legal.IsPPUpAvailable(move) ? 3 : 0, value => SetPpUps(index, (int)value)));
-        return new FormRow($"{number}", cells);
+        return new FormRow("", cells, $"type/{SlotMethods.GetMoveType(_pk, move):00}");
     }
 
     private void SetMove(int index, ushort move)

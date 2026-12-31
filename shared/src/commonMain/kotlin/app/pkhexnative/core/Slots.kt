@@ -66,6 +66,7 @@ data class PokemonPreview(
     val moves: List<PreviewMove>,
     val problems: List<String>,
     val encounter: List<String>,
+    val types: List<PokemonType>,
 )
 
 @Serializable

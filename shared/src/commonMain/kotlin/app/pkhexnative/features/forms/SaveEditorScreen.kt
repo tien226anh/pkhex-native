@@ -3,20 +3,17 @@ package app.pkhexnative.features.forms
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +25,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -35,43 +33,58 @@ import app.pkhexnative.SystemDialogs
 import app.pkhexnative.core.FormAction
 import app.pkhexnative.core.PageView
 import app.pkhexnative.core.SaveEditorPage
+import app.pkhexnative.ui.ActionButton
+import app.pkhexnative.ui.FormList
 import app.pkhexnative.ui.FormState
 import app.pkhexnative.ui.Icons
 import app.pkhexnative.ui.PageTabs
 import app.pkhexnative.ui.PageTitle
+import app.pkhexnative.ui.SearchField
+import app.pkhexnative.ui.Weight
 import app.pkhexnative.ui.form
 import kotlinx.coroutines.delay
 
 /** Draws any save editor. It takes the whole window, so nothing else can change the save meanwhile. */
 @Composable
-fun SaveEditorScreen(editor: SaveEditorPage, state: SaveEditorState, dialogs: SystemDialogs, enabled: Boolean, modifier: Modifier = Modifier) {
+fun SaveEditorScreen(
+    editor: SaveEditorPage,
+    state: SaveEditorState,
+    dialogs: SystemDialogs,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
     NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = state::back)
     val form = remember(state, dialogs) { WithFiles(state, dialogs) }
     val page = editor.page
     Box(modifier, Alignment.TopCenter) {
         // Lines that are too long are hard to follow.
-        Column(Modifier.widthIn(max = 800.dp).fillMaxHeight()) {
+        Column(Modifier.widthIn(max = 860.dp).fillMaxHeight()) {
             Header(editor, state, enabled)
-            if (editor.pages.size > 1) PageTabs(editor.pages, state.tab, state::showPage)
-            // Pages keep their position while the user looks at another one.
-            rememberSaveableStateHolder().SaveableStateProvider(page.id) {
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    rememberLazyListState(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (page.parent != null) {
-                        // A page without tabs beside it is known by the name of the editor.
-                        val parent = if (editor.pages.size == 1) editor.title else editor.pages.firstOrNull { it.id == page.parent }?.title
-                        item("page title") { PageTitle(page.title.orEmpty(), parent, state::back) }
+            Surface(Modifier.weight(1f).fillMaxWidth(), PANEL, MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column {
+                    if (editor.pages.size > 1) PageTabs(editor.pages, state.tab, state::showPage)
+                    // Pages keep their position while the user looks at another one.
+                    rememberSaveableStateHolder().SaveableStateProvider(page.id) {
+                        FormList(Modifier.weight(1f).fillMaxWidth()) { space ->
+                            if (page.parent != null) {
+                                // A page without tabs beside it is known by the name of the editor.
+                                val parent =
+                                    if (editor.pages.size == 1) editor.title else editor.pages.firstOrNull { it.id == page.parent }?.title
+                                item("page title") { PageTitle(page.title.orEmpty(), parent, state::back) }
+                            }
+                            page.found?.let { found ->
+                                if (found > PageView.STEP / 5 || state.search.isNotEmpty()) item("search") {
+                                    Search(
+                                        state,
+                                        found
+                                    )
+                                }
+                            }
+                            form(page, form, space)
+                            val shown = page.found?.minus(state.limit) ?: 0
+                            if (shown > 0) item("more") { ActionButton("Show more ($shown left)", state::showMore) }
+                        }
                     }
-                    page.found?.let { found ->
-                        if (found > PageView.STEP / 5 || state.search.isNotEmpty()) item("search") { Search(state, found) }
-                    }
-                    form(page, form)
-                    val shown = page.found?.minus(state.limit) ?: 0
-                    if (shown > 0) item("more") { OutlinedButton(state::showMore) { Text("Show more ($shown left)") } }
                 }
             }
         }
@@ -103,10 +116,21 @@ private fun Header(editor: SaveEditorPage, state: SaveEditorState, enabled: Bool
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(14.sp, MaterialTheme.typography.titleLarge.fontSize),
         )
-        if (state.hasChanges) Text("Edited", style = MaterialTheme.typography.bodySmall)
+        if (state.hasChanges) Text(
+            "Edited",
+            color = MaterialTheme.colorScheme.tertiary,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
-    Button(state::commit, enabled = enabled && state.hasChanges) { Text("Apply") }
+    ActionButton(
+        "Apply",
+        state::commit,
+        weight = Weight.Main,
+        icon = Icons.Check,
+        enabled = enabled && state.hasChanges
+    )
 }
 
 @Composable
@@ -115,12 +139,7 @@ private fun Search(state: SaveEditorState, found: Int) {
         delay(250) // until the user stops typing
         state.applySearch()
     }
-    OutlinedTextField(
-        state.search,
-        state::typeSearch,
-        Modifier.fillMaxWidth(),
-        label = { Text("Search") },
-        supportingText = { Text(if (found == 0) "Nothing found" else "$found found") },
-        singleLine = true,
-    )
+    SearchField(state.search, state::typeSearch, help = if (found == 0) "Nothing found" else "$found found")
 }
+
+private val PANEL = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)

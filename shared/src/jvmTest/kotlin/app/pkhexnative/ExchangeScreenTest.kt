@@ -87,7 +87,7 @@ class ExchangeScreenTest {
     }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil("\"$text\" is shown", 30_000) {
-        onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun ComposeUiTest.click(text: String) {
@@ -178,7 +178,7 @@ class ExchangeScreenTest {
         start(PHONE)
         slot("Slot 2:").performClick()
         waitFor("Save to box")
-        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).onLast().performScrollToNode(hasText("Paste Showdown set"))
+        onNodeWithContentDescription("More actions").performClick()
         screenshot("editor-exchange")
         click("Paste Showdown set")
         onNodeWithText("Showdown text").performTextReplacement(TEAM.substringBefore("\n\n"))

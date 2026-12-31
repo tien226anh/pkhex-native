@@ -79,17 +79,24 @@ class SaveEditorScreenTest {
         }
         onNodeWithText("Open save").performClick()
         waitFor("Box 1")
-        onNodeWithText("Save").performClick()
+        onNodeWithText("Save data").performClick()
     }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil("\"$text\" is shown", 30_000) {
-        onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun ComposeUiTest.click(text: String) {
         waitFor(text)
         onAllNodesWithText(text).onLast().performClick()
         settle()
+    }
+
+    /** Runs an action, which may be in the menu of its row. */
+    private fun ComposeUiTest.act(text: String) {
+        waitForIdle()
+        if (onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) onAllNodesWithText("More").onLast().performClick()
+        click(text)
     }
 
     private fun ComposeUiTest.settle() {
@@ -245,7 +252,7 @@ class SaveEditorScreenTest {
         click("Play")
         assertEquals(44 + 8000, played?.size)
         screenshot("chatter-phone")
-        click("Export .pcm")
+        act("Export .pcm")
         waitFor("The file is Recording.pcm")
         click("OK")
         assertContentEquals(recording, folder.resolve("Recording.pcm").readBytes())

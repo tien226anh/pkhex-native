@@ -13,9 +13,12 @@ internal sealed record PokemonActionArgs(int Save, string Page, string Action);
 /// <param name="Place">What to call the slot.</param>
 /// <param name="IsNew">The slot is empty, so this is a new Pokémon.</param>
 /// <param name="Dirty">Whether there are changes that are not in the save.</param>
+/// <param name="Problems">How many problems make it illegal.</param>
+/// <param name="Sprite">See <see cref="SpriteName"/>.</param>
+/// <param name="Gender">"Male", "Female" or null.</param>
 internal sealed record PokemonState(
     SlotRef At, string Place, bool IsNew, bool Dirty, int SpeciesId, string Species, string Nickname, int Level, bool Shiny, bool Egg,
-    bool Legal, IReadOnlyList<PageInfo> Pages, FormPage Page);
+    bool Legal, int Problems, string Sprite, IReadOnlyList<TypeInfo> Types, string? Gender, IReadOnlyList<PageInfo> Pages, FormPage Page);
 
 /// <param name="Parent">The page that leads to this one, for pages that are not tabs.</param>
 internal sealed record PageInfo(string Id, string Title, string? Parent = null);

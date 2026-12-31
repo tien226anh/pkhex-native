@@ -10,7 +10,16 @@ import kotlinx.serialization.json.put
 data class SaveEditorList(val editors: List<SaveEditorInfo> = emptyList(), val later: List<String> = emptyList())
 
 @Serializable
-data class SaveEditorInfo(val id: String, val title: String)
+data class SaveEditorInfo(
+    val id: String,
+    val title: String,
+    /** What it belongs to, for the user. Editors of a group follow each other. */
+    val group: String,
+    /** What can be changed with it, in a few words. */
+    val about: String,
+    /** The name of an icon. */
+    val icon: String,
+)
 
 /** The open save editor. Its changes only reach the save with [commitSaveEditor]. */
 @Serializable

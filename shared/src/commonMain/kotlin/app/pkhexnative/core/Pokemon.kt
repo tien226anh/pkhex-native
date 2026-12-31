@@ -21,10 +21,20 @@ data class PokemonState(
     val shiny: Boolean,
     val egg: Boolean,
     val legal: Boolean,
+    /** How many problems make it illegal. */
+    val problems: Int,
+    /** The name of its picture. */
+    val sprite: String,
+    val types: List<PokemonType>,
+    /** "Male", "Female" or null. */
+    val gender: String? = null,
     val pages: List<PageInfo>,
     /** The page that was asked for. */
     val page: FormPage,
 )
+
+@Serializable
+data class PokemonType(val id: Int, val name: String)
 
 /** [parent] is the page that leads to this one, for pages that are not tabs. */
 @Serializable

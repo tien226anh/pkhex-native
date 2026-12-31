@@ -33,7 +33,23 @@ internal sealed record PokemonInfo(
 /// <summary>What there is to know about a Pokémon at a glance.</summary>
 internal sealed record PokemonPreview(
     string Place, PokemonInfo Pokemon, string? BallSprite, IReadOnlyList<string> Details, IReadOnlyList<PreviewMove> Moves,
-    IReadOnlyList<string> Problems, IReadOnlyList<string> Encounter);
+    IReadOnlyList<string> Problems, IReadOnlyList<string> Encounter, IReadOnlyList<TypeInfo> Types);
+
+/// <param name="Id">As in <see cref="MoveType"/>.</param>
+internal sealed record TypeInfo(int Id, string Name)
+{
+    /// <summary>The one or two types of a Pokémon in the game of the save.</summary>
+    public static IReadOnlyList<TypeInfo> Get(SaveFile save, PKM pk)
+    {
+        if (pk.Species == 0)
+            return [];
+        var info = save.Personal.GetFormEntry(pk.Species, pk.Form);
+        var names = GameInfo.Strings.Types;
+        // The first two generations count types in their own way.
+        return [.. new[] { info.Type1, info.Type2 }.Distinct().Select(type => (int)((MoveType)type).GetMoveTypeGeneration(pk.Format))
+            .Where(type => type >= 0 && type < names.Count).Select(type => new TypeInfo(type, names[type]))];
+    }
+}
 
 internal sealed record PreviewMove(string Name, string Type, int TypeId, bool Legal);
 
@@ -208,6 +224,11 @@ internal static class SlotMethods
 
     private static LegalityAnalysis Analyze(SaveFile save, SlotRef at, PKM pk) => new(pk, save.Personal, SlotAccess.GetStorageType(save, at));
 
+    /// <summary>The type of a move that a Pokémon knows, which for Hidden Power depends on its IVs.</summary>
+    public static int GetMoveType(PKM pk, ushort move) =>
+        move == (int)PKHeX.Core.Move.HiddenPower && pk.Context != EntityContext.Gen8a && HiddenPower.TryGetTypeIndex(pk.HPType, out var hidden)
+            ? hidden : MoveInfo.GetType(move, pk.Context);
+
     /// <summary>The same as PKHeX shows when the mouse rests on a slot.</summary>
     private static PokemonPreview Preview(SlotArgs args)
     {
@@ -227,8 +248,7 @@ internal static class SlotMethods
         {
             if (known[i] == 0 || known[i] >= strings.Move.Count)
                 continue;
-            var type = known[i] == (int)PKHeX.Core.Move.HiddenPower && pk.Context != EntityContext.Gen8a && HiddenPower.TryGetTypeIndex(pk.HPType, out var hidden)
-                ? hidden : MoveInfo.GetType(known[i], pk.Context);
+            var type = GetMoveType(pk, known[i]);
             moves.Add(new PreviewMove(strings.Move[known[i]], strings.Types[type], type, legality.Info.Moves[i].Valid));
         }
 
@@ -239,7 +259,7 @@ internal static class SlotMethods
         var details = ShowdownParsing.GetLocalizedPreviewText(pk, new BattleTemplateExportSettings(PreviewOrder));
         return new PokemonPreview(
             SlotAccess.Describe(args.At), Describe(save, args.At, pk), pk.Format > 2 ? pk.Ball.ToString() : null, Lines(details), moves,
-            judged && !legality.Valid ? Lines(legality.Report()) : [], encounter);
+            judged && !legality.Valid ? Lines(legality.Report()) : [], encounter, TypeInfo.Get(save, pk));
     }
 
     private static readonly BattleTemplateToken[] PreviewOrder =

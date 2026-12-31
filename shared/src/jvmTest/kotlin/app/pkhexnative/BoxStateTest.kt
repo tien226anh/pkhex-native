@@ -12,7 +12,6 @@ import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -83,26 +82,39 @@ class BoxStateTest {
     }
 
     @Test
-    fun movingAsksAboutUnfinishedEdits() = withSave { state ->
+    fun movingStoresWhatIsBeingTypedAndSaysWhatHappened() = withSave { state ->
         state.editor.open(box(0, 1))
         settle()
-        val nickname = state.editor.pokemon!!.page.sections.flatMap { it.fields }.single { it.id == "nickname" }
-        state.editor.type(nickname, "Bolt")
+        val nickname = state.editor.pokemon!!.card.sections.flatMap { it.fields }.single { it.id == "nickname" }
+        state.editor.card.type(nickname, "Bolt")
         state.boxes.move(box(0, 1), box(0, 5))
         settle()
-        assertEquals("Discard the changes to Sparky?", state.prompt!!.title)
-        assertFalse(state.save!!.dirty)
-        state.declinePrompt()
-        settle()
-        assertEquals("Bolt", state.editor.text(nickname))
-
-        state.boxes.move(box(0, 1), box(0, 5))
-        settle()
-        state.acceptPrompt()
-        settle()
+        assertNull(state.prompt)
+        assertEquals("Bolt is now in Box 1, slot 6.", state.notice!!.text)
         assertEquals(box(0, 5), state.editor.pokemon!!.at)
-        assertFalse(state.editor.hasChanges)
-        assertEquals("Sparky", state.boxes.box!!.slots[5].pokemon!!.nickname)
+        assertEquals("Bolt", state.boxes.box!!.slots[5].pokemon!!.nickname)
+
+        // The offer to undo is gone once it would take back something else.
+        state.undo()
+        settle()
+        assertNull(state.notice)
+        assertEquals("Bolt", state.boxes.box!!.slots[1].pokemon!!.nickname)
+    }
+
+    @Test
+    fun deletingLeavesAnEmptySlotOnTheCard() = withSave { state ->
+        state.editor.open(box(0, 1))
+        settle()
+        state.boxes.delete(box(0, 1), "Sparky")
+        settle()
+        assertEquals("Sparky was deleted.", state.notice!!.text)
+        assertTrue(state.editor.pokemon!!.isNew)
+        state.undo()
+        settle()
+        assertEquals("Sparky", state.editor.pokemon!!.nickname)
+        state.boxes.delete(box(0, 1), "Sparky", close = true)
+        settle()
+        assertNull(state.editor.pokemon)
     }
 
     @Test

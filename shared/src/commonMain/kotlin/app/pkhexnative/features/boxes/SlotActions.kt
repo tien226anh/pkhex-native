@@ -1,9 +1,6 @@
 package app.pkhexnative.features.boxes
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,11 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -29,16 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import app.pkhexnative.core.PokemonInfo
@@ -53,28 +44,22 @@ import app.pkhexnative.ui.LinkRow
 import app.pkhexnative.ui.MenuEntry
 import app.pkhexnative.ui.Sprite
 import app.pkhexnative.ui.SpriteKind
+import app.pkhexnative.ui.ToolRow
 
 private fun BoxState.actions(slot: SlotInfo): List<Action> {
-    val editable = slot.editable
-    if (slot.pokemon == null) {
-        if (!editable) return emptyList()
-        return listOf(
-            Action("New Pokémon", Icons.Plus) { edit(slot) },
-            Action("Import…", Icons.Import) { import(slot) })
-    }
-    return listOfNotNull(
-        Action("Edit", Icons.Edit) { edit(slot) }.takeIf { editable },
-        Action("Move to…", Icons.Move) { carry(slot, copy = false) }.takeIf { editable },
-        Action("Copy to…", Icons.Copy) { carry(slot, copy = true) },
-        Action("Import…", Icons.Import) { import(slot) }.takeIf { editable },
-        Action("Export…", Icons.Export) { export(slot) },
-        Action("Delete", Icons.Delete, destructive = true) { delete(slot) }.takeIf { editable },
+    val [at, editable] = slot.at to slot.editable
+    val name = slot.pokemon?.name ?: return if (!editable) emptyList() else listOf(
+        Action("Import a Pokémon", Icons.Import) { import(at) },
+        Action("Paste a Showdown set", Icons.Paste) { paste(at) },
     )
-}
-
-private fun BoxState.edit(slot: SlotInfo) {
-    choose(null)
-    tap(slot)
+    return listOfNotNull(
+        Action("Edit", Icons.Edit) { edit(at) }.takeIf { editable },
+        Action("Move", Icons.Move) { carry(at, name, copy = false) }.takeIf { editable },
+        Action("Copy", Icons.Copy) { carry(at, name, copy = true) },
+        Action("Replace", Icons.Import) { import(at) }.takeIf { editable },
+        Action("Export", Icons.Export) { export(at, name) },
+        Action("Delete", Icons.Delete, destructive = true) { delete(at, name) }.takeIf { editable },
+    )
 }
 
 /** The actions beside a slot, for the mouse. */
@@ -97,9 +82,7 @@ fun SlotSheet(state: BoxState, slot: SlotInfo) {
             val preview = state.preview?.takeIf { it.first == slot.at }?.second
             // What the slot knows is there at once, so that nothing moves when the rest arrives.
             slot.pokemon?.let { PokemonHero(preview?.hero() ?: it.hero(problems = null)) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)) {
-                state.actions(slot).forEach { ActionTile(it, Modifier.weight(1f)) }
-            }
+            ToolRow(state.actions(slot), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
             if (preview != null) {
                 if (preview.problems.isNotEmpty()) Problems(
                     preview.problems,
@@ -109,31 +92,6 @@ fun SlotSheet(state: BoxState, slot: SlotInfo) {
             }
         }
     }
-}
-
-@Composable
-private fun ActionTile(action: Action, modifier: Modifier) = Column(
-    modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = action.run)
-        .padding(vertical = 4.dp),
-    Arrangement.spacedBy(4.dp),
-    Alignment.CenterHorizontally,
-) {
-    val color = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Box(
-        Modifier.size(46.dp).clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest), Alignment.Center
-    ) {
-        Icon(action.icon ?: Icons.More, contentDescription = null, Modifier.size(22.dp), color)
-    }
-    val style = MaterialTheme.typography.labelMedium
-    Text(
-        action.label,
-        color = color,
-        style = style,
-        maxLines = 1,
-        softWrap = false,
-        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize), // six of them share a line
-    )
 }
 
 /** Closed at first, because the report can be long. */

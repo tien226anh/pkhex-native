@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -42,12 +43,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** A surface for things that belong together. */
 @Composable
@@ -196,6 +206,49 @@ fun MenuEntry(action: Action, onChosen: () -> Unit = {}) {
         },
         leadingIcon = action.icon?.let { { Icon(it, contentDescription = null, Modifier.size(20.dp), color) } },
         enabled = action.enabled,
+    )
+}
+
+/** The actions for one thing, as icons with their names below. They share a line. */
+@Composable
+fun ToolRow(actions: List<Action>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth()) {
+    actions.forEach { action ->
+        Column(
+            Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(action.enabled, role = Role.Button, onClick = action.run)
+                .padding(vertical = 7.dp),
+            Arrangement.spacedBy(3.dp),
+            Alignment.CenterHorizontally,
+        ) {
+            val color = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            Icon(action.icon ?: Icons.More, contentDescription = null, Modifier.size(22.dp), color)
+            val style = MaterialTheme.typography.labelMedium
+            Text(
+                action.label, color = color, style = style, maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize), // six of them have to fit
+            )
+        }
+    }
+}
+
+/** A dotted line below a text, for values that can be tapped. */
+fun Modifier.dotted(color: Color) = drawBehind {
+    val y = size.height - 1.dp.toPx()
+    val dots = PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx()))
+    drawLine(color, Offset(1.dp.toPx(), y), Offset(size.width, y), 1.5.dp.toPx(), StrokeCap.Round, dots)
+}
+
+/** A value that opens a dialog. [name] says what it is, where the value alone does not. */
+@Composable
+fun TappableValue(
+    value: String, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyLarge,
+) = Box(
+    modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Change", role = Role.Button, onClick = onClick)
+        .semantics(mergeDescendants = true) { contentDescription = name }.heightIn(min = 36.dp).padding(horizontal = 6.dp),
+    Alignment.CenterStart,
+) {
+    Text(
+        value, Modifier.dotted(MaterialTheme.colorScheme.onSurfaceVariant),
+        style = style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

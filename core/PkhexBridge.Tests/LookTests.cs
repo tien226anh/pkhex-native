@@ -7,9 +7,6 @@ using static Bridge;
 /// <summary>What the bridge adds so that the app can show Pokémon and editors at a glance.</summary>
 public class LookTests
 {
-    private static JsonElement Field(JsonElement state, string id) => state.GetProperty("page").GetProperty("sections").EnumerateArray()
-        .SelectMany(section => section.GetProperty("fields").EnumerateArray()).Single(field => field.GetProperty("id").GetString() == id);
-
     private static List<JsonElement> Items(JsonElement array) => [.. array.EnumerateArray()];
 
     [Theory]
@@ -36,7 +33,6 @@ public class LookTests
         Load(save);
         Set(save, "main", "species", (int)Species.Magikarp);
         CheckTotals(save);
-        Store(save);
         CheckTotals(save); // the editor stays open
         Load(save);
         CheckTotals(save);
@@ -72,11 +68,13 @@ public class LookTests
         Set(save, "main", "species", (int)Species.Starmie);
         Assert.False(Page(save, "main").TryGetProperty("gender", out var none) && none.ValueKind != JsonValueKind.Null);
 
-        Ok(Call("pokemon.store", JsonSerializer.Serialize(new { save, page = "main" })));
         var preview = Ok(Call("slots.preview", JsonSerializer.Serialize(new { save, at = new { area = "box", group = 0, slot = 7 } })));
         Assert.Equal(["Water", "Psychic"], Items(preview.GetProperty("types")).Select(t => t.GetProperty("name").GetString()!));
         Close(save);
     }
+
+    private static JsonElement[] Rows(JsonElement page, string title) =>
+        [.. Items(Items(page.GetProperty("sections")).Single(section => section.GetProperty("title").GetString() == title).GetProperty("table").GetProperty("rows"))];
 
     [Fact]
     public void Stats_have_a_scale_and_show_what_the_nature_does()
@@ -86,8 +84,8 @@ public class LookTests
         Set(save, "main", "species", (int)Species.Volcarona);
         Set(save, "main", "nature", (int)Nature.Timid);
         Set(save, "stats", "ev.spe", 252);
-        var page = Page(save, "stats").GetProperty("page");
-        var rows = Items(page.GetProperty("sections")[0].GetProperty("table").GetProperty("rows"));
+        var page = Page(save, "stats").GetProperty("card");
+        var rows = Rows(page, "Stats");
         var total = rows.Select(row => row.GetProperty("cells")[0]).ToList();
         Assert.All(total, cell => Assert.StartsWith("total.", cell.GetProperty("id").GetString()));
         Assert.All(total, cell => Assert.True(cell.GetProperty("max").GetInt64() >= int.Parse(cell.GetProperty("value").GetString()!)));
@@ -106,12 +104,12 @@ public class LookTests
         Set(save, "main", "species", (int)Species.Volcarona);
         Set(save, "main", "item", 234);
         Set(save, "moves", "move0", (int)Move.FieryDance);
-        var rows = Items(Page(save, "moves").GetProperty("page").GetProperty("sections")[0].GetProperty("table").GetProperty("rows"));
+        var rows = Rows(Page(save, "moves").GetProperty("card"), "Moves");
         Assert.Equal("type/09", rows[0].GetProperty("picture").GetString());
         Assert.False(rows[1].TryGetProperty("picture", out var picture) && picture.ValueKind != JsonValueKind.Null);
-        Assert.Equal("item/234", Field(Page(save, "main"), "item").GetProperty("picture").GetString());
+        Assert.Equal("item/234", Fields(Page(save, "main"))["item"].GetProperty("picture").GetString());
         Set(save, "met", "ball", (int)Ball.Ultra);
-        Assert.Equal("ball/2", Field(Page(save, "met"), "ball").GetProperty("picture").GetString());
+        Assert.Equal("ball/2", Fields(Page(save, "met"))["ball"].GetProperty("picture").GetString());
         Close(save);
     }
 

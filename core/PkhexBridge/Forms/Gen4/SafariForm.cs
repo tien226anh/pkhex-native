@@ -20,6 +20,8 @@ internal sealed class SafariForm(SAV4HGSS save) : SaveForm
     /// <summary>What tapping the map adds.</summary>
     private int _kind;
 
+    public override void Continue(SaveForm earlier) => _kind = ((SafariForm)earlier)._kind;
+
     public override IReadOnlyList<PageInfo> Pages { get; } =
         [new(Main, "General"), new("self", "Your areas"), new("link", "Areas of a friend"), new("leader", "Friend")];
 

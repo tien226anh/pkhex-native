@@ -17,12 +17,11 @@ public partial class FormTests
     internal static JsonElement TryOpenForm(int save, string editor) => Call("form.open", Json(new { save, editor }));
     internal static JsonElement OpenForm(int save, string editor) => Ok(TryOpenForm(save, editor));
     internal static JsonElement FormPage(int save, string page, string search = "", int limit = 100) => Ok(Call("form.page", Json(new { save, page, search, limit })));
-    internal static JsonElement TryPut(int save, string page, string field, object? value, string search = "") => Call("form.set", Json(new { save, page, field, value, search }));
+    internal static JsonElement TryPut(int save, string page, string field, object? value, string search = "") => Part(Call("form.set", Json(new { save, page, field, value, search })), "form");
     internal static JsonElement Put(int save, string page, string field, object? value, string search = "") => Ok(TryPut(save, page, field, value, search));
-    internal static JsonElement Do(int save, string page, string action) => Ok(Call("form.action", Json(new { save, page, action })));
-    internal static JsonElement TryImport(int save, string page, string action, byte[] data, string name = "file") => Call("form.import", Json(new { save, page, action, name }), data);
-    internal static JsonElement Commit(int save) => Ok(Call("form.commit", Json(new { save })));
-    internal static void Cancel(int save) => Ok(Call("form.cancel", Json(new { save })));
+    internal static JsonElement Do(int save, string page, string action) => Ok(Call("form.action", Json(new { save, page, action }))).GetProperty("form");
+    internal static JsonElement TryImport(int save, string page, string action, byte[] data, string name = "file") => Part(Call("form.import", Json(new { save, page, action, name }), data), "form");
+    internal static void CloseForm(int save) => Ok(Call("form.close", Json(new { save })));
     internal static (byte[] Data, string Name) ExportFile(int save, string page, string action)
     {
         var file = Ok(Call("form.export", Json(new { save, page, action })));
@@ -145,9 +144,6 @@ public partial class FormTests
             }
             foreach (var page in pages)
                 expected[page] = Fields(FormPage(save, page)).Where(field => !ViewOnly().IsMatch(field.Key)).ToDictionary(field => field.Key, field => ValueOf(field.Value));
-            var before = Info(save).GetProperty("canUndo").GetBoolean();
-            Assert.True(Commit(save).GetProperty("canUndo").GetBoolean() || !before);
-
             save = Reopen(save, type);
             OpenForm(save, editor);
             foreach (var page in pages)
@@ -159,7 +155,7 @@ public partial class FormTests
                         problems.Add($"{editor} {page} {id}: was {value}, in the file {(stored.ContainsKey(id) ? ValueOf(field) : "missing")}");
                 }
             }
-            Cancel(save);
+            CloseForm(save);
         }
         Close(save);
         Assert.True(problems.Count == 0, string.Join('\n', problems.Take(60)));
@@ -178,7 +174,6 @@ public partial class FormTests
             Load(save, at);
             Set(save, "main", "species", (int)Species.Pikachu + i);
             Set(save, "main", "level", 20);
-            Store(save);
             if (Data(save).HasBox)
                 TryMove(save, at, Party(i), copy: true);
         }
@@ -186,10 +181,11 @@ public partial class FormTests
     }
 
     [Theory, MemberData(nameof(AllTypes))]
-    public void Every_action_works_and_cancelling_changes_nothing(SaveFileType type)
+    public void Every_action_works_and_can_be_undone(SaveFileType type)
     {
         var save = AddParty(PokemonEditorTests.OpenBlank(type));
-        var (before, version) = Export(save);
+        var before = Export(save).Data;
+        var version = Data(save);
         foreach (var editor in Editors(save))
         {
             foreach (var page in PagesOf(save, OpenForm(save, editor)))
@@ -208,14 +204,16 @@ public partial class FormTests
                             Assert.True(error.GetProperty("code").GetString() != "internal", $"{editor} {page} {id}: {error}");
                         else if (method == "form.export")
                             Take(Ok(result));
+                        // The editor goes on with the save as it was.
+                        while (Data(save) != version)
+                            Undo(save);
+                        Ok(Call("form.page", Json(new { save, page })));
                     }
                 }
             }
-            Cancel(save);
+            CloseForm(save);
         }
-        var (after, sameVersion) = Export(save);
-        Assert.Equal(version, sameVersion);
-        Assert.True(before.AsSpan().SequenceEqual(after));
+        Assert.True(before.AsSpan().SequenceEqual(Export(save).Data));
         Close(save);
     }
 
@@ -265,65 +263,6 @@ public partial class FormTests
     }
 
     [Fact]
-    public void An_editor_is_one_step_to_undo()
-    {
-        var save = PokemonEditorTests.OpenBlank(SaveFileType.Emerald);
-        var before = Export(save).Data;
-        OpenForm(save, "trainer");
-        Put(save, "main", "ot", "Ada");
-        Assert.True(Dirty(Put(save, "main", "money", 1234)));
-        Assert.Equal(before, Export(save).Data); // nothing is in the save yet
-        Assert.True(Dirty(Commit(save)));
-        Assert.Equal("no_editor", ErrorCode(Call("form.page", Json(new { save }))));
-        Assert.Equal(("Ada", 1234u), (Data(save).OT, Data(save).Money));
-        Undo(save);
-        Assert.Equal(before, Export(save).Data);
-        Redo(save);
-        Assert.Equal("Ada", Data(save).OT);
-        Close(save);
-    }
-
-    [Fact]
-    public void An_editor_that_changed_nothing_leaves_no_step_to_undo()
-    {
-        var save = PokemonEditorTests.OpenBlank(SaveFileType.Emerald);
-        OpenForm(save, "flags");
-        Assert.False(Dirty(Put(save, "main", "flag", 7))); // only chooses which flag to show
-        Assert.False(Dirty(Commit(save)));
-        Close(save);
-    }
-
-    [Fact]
-    public void An_editor_does_not_overwrite_newer_changes()
-    {
-        var save = PokemonEditorTests.OpenBlank(SaveFileType.Emerald);
-        OpenForm(save, "trainer");
-        Put(save, "main", "ot", "Ada");
-        Load(save);
-        Set(save, "main", "species", (int)Species.Pikachu);
-        Store(save);
-        Assert.Equal("save_changed", ErrorCode(Call("form.commit", Json(new { save }))));
-        Assert.Single(InBox(save, 0));
-        Close(save);
-    }
-
-    [Fact]
-    public void The_recovery_copy_has_the_open_editor()
-    {
-        var save = PokemonEditorTests.OpenBlank(SaveFileType.Emerald);
-        OpenForm(save, "trainer");
-        Put(save, "main", "ot", "Ada");
-        var copy = Open(Export(save, includeEditor: true).Data, "main", SaveTypes.Get(SaveFileType.Emerald).Id);
-        Assert.Equal("Ada", Data(copy).OT);
-        Assert.NotEqual("Ada", Data(save).OT);
-        Put(save, "main", "money", 5); // the editor goes on
-        Commit(save);
-        Assert.Equal(5u, Data(save).Money);
-        Close(copy);
-        Close(save);
-    }
-
-    [Fact]
     public void Lists_can_be_searched_and_shortened()
     {
         var save = PokemonEditorTests.OpenBlank(SaveFileType.Emerald);
@@ -368,7 +307,8 @@ public partial class FormTests
         OpenForm(save, "flags");
         Assert.Equal("invalid_value", ErrorCode(TryImport(save, "compare", "compare", Blanks.Create(SaveFileType.B2W2))));
         Assert.Equal("unrecognized_save", ErrorCode(TryImport(save, "compare", "compare", [1, 2, 3])));
-        Assert.False(Dirty(Ok(TryImport(save, "compare", "compare", Blanks.Create(SaveFileType.BW)))));
+        Ok(TryImport(save, "compare", "compare", Blanks.Create(SaveFileType.BW)));
+        Assert.False(Dirty(Info(save)));
         Close(save);
     }
 
@@ -416,7 +356,6 @@ public partial class FormTests
         Assert.Contains("0013", Value(FormPage(save, "gift:3"), "move") is "3" ? AllText(FormPage(save, "gift:3")) : "");
         Do(save, "gift:3", "delete");
         Do(save, "gift:0", "delete"); // 12, 11
-        Commit(save);
         save = Reopen(save, type);
 
         var album = ((IMysteryGiftStorageProvider)Data(save)).MysteryGiftStorage;
@@ -440,7 +379,6 @@ public partial class FormTests
             Ok(TryImport(save, "main", "import", Gift(Data(save), id).Write().ToArray()));
         Assert.Equal("invalid_value", ErrorCode(TryImport(save, "gift:8", "import", [1, 2, 3])));
         Do(save, "gift:8", "delete");
-        Commit(save);
         save = Reopen(save, type);
         var album = ((IMysteryGiftStorageProvider)Data(save)).MysteryGiftStorage;
         Assert.Equal([12, 13, 0], Enumerable.Range(8, 3).Select(i => album.GetMysteryGift(i).CardID));
@@ -470,7 +408,6 @@ public partial class FormTests
         Do(save, "mail:0", "down");
         Assert.Equal(("Bob", "101"), (Value(FormPage(save, "mail:0"), "author"), Value(FormPage(save, "mail:0"), "tid")));
         Do(save, "mail:0", "delete");
-        Commit(save);
         save = Reopen(save, type);
         OpenForm(save, "mail");
         Assert.Equal("0", Value(FormPage(save, "mail:0"), "type"));
@@ -484,14 +421,12 @@ public partial class FormTests
         var save = AddParty(PokemonEditorTests.OpenBlank(SaveFileType.Pt));
         Load(save, Party(1));
         Set(save, "main", "item", 137);
-        Store(save);
         OpenForm(save, "mail");
         Put(save, "mail:1", "type", 255);
         Assert.Contains("holds mail that is empty", AllText(FormPage(save, "main")));
         Put(save, "mail:1", "type", 0);
         Assert.DoesNotContain("holds mail that is empty", AllText(FormPage(save, "main")));
         Do(save, "mail:1", "deleteHeld");
-        Commit(save);
         Assert.Equal(0, Data(save).GetPartySlotAtIndex(1).HeldItem);
         Assert.True(Data(save).GetPartySlotAtIndex(1).ChecksumValid);
         Assert.Equal((int)Species.Raichu, Data(save).GetPartySlotAtIndex(1).Species);
@@ -515,7 +450,6 @@ public partial class FormTests
         Assert.Equal(44 + 8000, ExportFile(save, "main", "play").Data.Length);
         Assert.Equal(("Recording.wav", 2044), (name, wav.Length));
         Assert.Equal([0x70, 0x00], wav[46..48]); // 07: first the lower half
-        Commit(save);
         save = Reopen(save, type);
         IChatter chatter = Data(save) is SAV4 sinnoh ? sinnoh.Chatter : ((SAV5)Data(save)).Chatter;
         Assert.Equal(recording, chatter.Recording);
@@ -532,7 +466,7 @@ public partial class FormTests
             return;
         var problems = new List<string>();
         var state = OpenForm(save, "blocks");
-        var count = 0;
+        var (count, opened) = (0, 0);
         foreach (var page in (string[])["main", .. Fields(FormPage(save, "main", limit: 10_000)).Values.Where(field => Text(field, "kind") == "page").Select(field => Text(field, "id"))])
         {
             var reply = Call("form.page", Json(new { save, page, limit = 1000 }));
@@ -541,6 +475,9 @@ public partial class FormTests
                 problems.Add($"{page}: {error}");
                 continue;
             }
+            // Scarlet and Violet have thousands of blocks, and storing one takes a while.
+            if (++opened > 300 && opened % 20 != 0)
+                continue;
             foreach (var (id, field) in Fields(Ok(reply)).Where(field => Text(field.Value, "kind") is not ("info" or "page") && !field.Value.GetProperty("disabled").GetBoolean()).Take(5))
             {
                 var value = Text(field, "kind") == "text" ? ValueOf(field) : PokemonEditorTests.Different(save, field);
@@ -566,7 +503,6 @@ public partial class FormTests
         data[4] ^= 0xFF;
         Assert.Equal("invalid_value", ErrorCode(TryImport(save, block, "import", data[1..])));
         Ok(TryImport(save, block, "import", data));
-        Commit(save);
         save = Reopen(save, SaveFileType.XY);
         Assert.Equal(data, ((SAV6XY)Data(save)).Status.Data.ToArray());
         Close(save);
@@ -593,7 +529,6 @@ public partial class FormTests
         Assert.Equal("123456", Value(FormPage(save, page), "value"));
         Assert.Equal("invalid_value", ErrorCode(TryImport(save, "files", "importZip", [1, 2, 3])));
         Assert.Contains("123456", AllText(Ok(TryImport(save, "compare", "compare", old))));
-        Commit(save);
         save = Reopen(save, type);
         Assert.Equal(123456u, ((ISCBlockArray)Data(save)).Accessor.GetBlock(block.Key).GetValue());
         Close(save);

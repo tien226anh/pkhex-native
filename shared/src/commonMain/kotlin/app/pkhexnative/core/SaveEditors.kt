@@ -21,13 +21,11 @@ data class SaveEditorInfo(
     val icon: String,
 )
 
-/** The open save editor. Its changes only reach the save with [commitSaveEditor]. */
+/** The open save editor. Its changes reach the save at once. */
 @Serializable
 data class SaveEditorPage(
     val editor: String,
     val title: String,
-    /** Whether there are changes that are not in the save. */
-    val dirty: Boolean,
     /** The pages to show as tabs. */
     val pages: List<PageInfo>,
     /** The page that was asked for, or the first one if that is gone. */
@@ -35,6 +33,10 @@ data class SaveEditorPage(
     /** What to tell the user about the last change. */
     val message: String? = null,
 )
+
+/** The save and the editor after a change. */
+@Serializable
+class SaveEditorChanged(val save: SaveInfo, val form: SaveEditorPage)
 
 /** Which page of an editor to return, and which part of it. */
 data class PageView(val page: String, val search: String = "", val limit: Int = STEP) {
@@ -59,20 +61,20 @@ fun PkhexCore.saveEditorPage(save: SaveInfo, view: PageView): SaveEditorPage = c
 }
 
 /** Changes one field. If this fails, everything stays as it was. */
-fun PkhexCore.setSaveField(save: SaveInfo, view: PageView, field: String, value: JsonElement): SaveEditorPage = call("form.set") {
+fun PkhexCore.setSaveField(save: SaveInfo, view: PageView, field: String, value: JsonElement): SaveEditorChanged = call("form.set") {
     put(save)
     put(view)
     put("field", field)
     put("value", value)
 }
 
-fun PkhexCore.runSaveAction(save: SaveInfo, view: PageView, action: String): SaveEditorPage = call("form.action") {
+fun PkhexCore.runSaveAction(save: SaveInfo, view: PageView, action: String): SaveEditorChanged = call("form.action") {
     put(save)
     put(view)
     put("action", action)
 }
 
-fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, name: String, data: ByteArray): SaveEditorPage =
+fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, name: String, data: ByteArray): SaveEditorChanged =
     call("form.import", data) {
         put(save)
         put(view)
@@ -80,7 +82,7 @@ fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, n
         put("name", name)
     }
 
-fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, picture: PixelPicture): SaveEditorPage =
+fun PkhexCore.importIntoEditor(save: SaveInfo, view: PageView, action: String, picture: PixelPicture): SaveEditorChanged =
     call("form.import", picture.pixels) {
         put(save)
         put(view)
@@ -95,12 +97,8 @@ fun PkhexCore.exportFromEditor(save: SaveInfo, view: PageView, action: String): 
     put("action", action)
 })
 
-/** Puts the changes in the save as one undo step, and closes the editor. */
-fun PkhexCore.commitSaveEditor(save: SaveInfo): SaveInfo = call("form.commit") { put(save) }
-
-/** Closes the editor without its changes. */
-fun PkhexCore.cancelSaveEditor(save: SaveInfo) {
-    call<Done>("form.cancel") { put(save) }
+fun PkhexCore.closeSaveEditor(save: SaveInfo) {
+    call<Done>("form.close") { put(save) }
 }
 
 private fun JsonObjectBuilder.put(view: PageView) {

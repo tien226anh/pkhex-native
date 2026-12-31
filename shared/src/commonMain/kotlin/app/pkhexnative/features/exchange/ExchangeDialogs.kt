@@ -55,12 +55,9 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 @Composable
 fun ExchangeDialogs(state: ExchangeState, box: BoxInfo?, hasParty: Boolean, dialogs: SystemDialogs) {
     when (val current = state.current) {
-        is Exchange.Import -> ImportDialog(state, dialogs)
+        is Exchange.Import -> ImportDialog(state, current, dialogs)
+        is Exchange.Paste -> SetDialog("Paste a Showdown set", "Create", state::close, state::importText) {}
         is Exchange.Review -> ReviewDialog(state, current, box)
-        is Exchange.EditorSet -> SetDialog("Paste a Showdown set", "Change", state::close, state::applySet) {
-            Text("The Pokémon becomes what the set says. The rest, such as where it was met, stays.")
-        }
-
         is Exchange.Export -> ExportDialog(state, current, dialogs)
         is Exchange.ExportBoxes -> if (box != null) ExportBoxesDialog(state, box, hasParty, dialogs)
         is Exchange.Text -> TextDialog(state, current, dialogs)
@@ -70,13 +67,21 @@ fun ExchangeDialogs(state: ExchangeState, box: BoxInfo?, hasParty: Boolean, dial
 }
 
 @Composable
-private fun ImportDialog(state: ExchangeState, dialogs: SystemDialogs) =
-    SetDialog("Import Pokémon", "Read text", state::close, state::importText) {
+private fun ImportDialog(state: ExchangeState, import: Exchange.Import, dialogs: SystemDialogs) {
+    val canChange = state.canChange(import.at)
+    var change by remember { mutableStateOf(false) }
+    val title = if (canChange) "Replace this Pokémon" else "Import Pokémon"
+    SetDialog(title, if (canChange) "Use the set" else "Read text", state::close, if (change) state::applySet else state::importText) {
         Text("Files can be Pokémon, Mystery Gifts, battle videos, teams, box data or a .zip of these.")
         Choice("Choose files", Icons.File, dialogs.importFiles)
         Choice("Choose a picture of a QR code", Icons.named("picture"), dialogs.importPicture)
         Text(if (state.canDownload) "Or paste Showdown sets, or a link to a team on Showdown or PokéPaste:" else "Or paste Showdown sets:")
+        if (canChange) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!change, { change = false }, { Text("New Pokémon") })
+            FilterChip(change, { change = true }, { Text("Keep what the set does not say") })
+        }
     }
+}
 
 /** A dialog with a field for Showdown sets. */
 @Composable
@@ -127,7 +132,7 @@ private fun ReviewDialog(state: ExchangeState, review: Exchange.Review, box: Box
                         list.items.indexOfFirst { it.pokemon != null },
                         review.at
                     )
-                }) { Text("Edit first") }
+                }) { Text("Import and edit") }
             }
         },
         title = { Text("Import $usable Pokémon?") },

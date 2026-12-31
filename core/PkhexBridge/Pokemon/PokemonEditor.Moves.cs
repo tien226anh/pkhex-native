@@ -17,9 +17,12 @@ internal sealed partial class PokemonEditor
     private void AddMoves(FormBuilder form)
     {
         var hasPpUps = Legal.IsPPUpAvailable(_pk);
-        var table = form.Table("Moves", hasPpUps ? ["Move", "PP", "PP Ups"] : ["Move", "PP"]);
+        var table = hasPpUps ? form.Table("", "PP", "PP Ups") : form.Table("", "PP");
         for (var i = 0; i < 4; i++)
-            table.Rows.Add(MoveRow(form, i, hasPpUps));
+        {
+            if (_pk.GetMove(i) != 0)
+                table.Rows.Add(PpRow(form, i, hasPpUps));
+        }
         var actions = form.Section();
         actions.Actions.Add(SuggestMoves(form));
         actions.Actions.Add(form.Action("healPp", "Restore PP", _pk.HealPP));
@@ -48,7 +51,7 @@ internal sealed partial class PokemonEditor
             form.Section("Alpha move", form.Choice("alphaMove", "Move it mastered as an alpha", pa8.AlphaMove, "relearnMoves", move => pa8.AlphaMove = (ushort)move));
     }
 
-    private FormRow MoveRow(FormBuilder form, int index, bool hasPpUps)
+    private FormRow PpRow(FormBuilder form, int index, bool hasPpUps)
     {
         var number = index + 1;
         var move = _pk.GetMove(index);
@@ -59,19 +62,10 @@ internal sealed partial class PokemonEditor
             2 => (_pk.Move3_PP, _pk.Move3_PPUps),
             _ => (_pk.Move4_PP, _pk.Move4_PPUps),
         };
-        List<FormField?> cells =
-        [
-            form.Choice($"move{index}", $"Move {number}", move, "moves", value => SetMove(index, (ushort)value), Legality.Info.Moves[index].Valid ? null : Illegal),
-        ];
-        if (move == 0)
-        {
-            cells.AddRange(hasPpUps ? [null, null] : [null]);
-            return new FormRow("", cells);
-        }
-        cells.Add(form.Int($"pp{index}", $"Move {number} PP", pp, 0, Math.Max(pp, _pk.GetMovePP(move, ups)), value => SetPp(index, (int)value)));
+        List<FormField?> cells = [form.Int($"pp{index}", $"Move {number} PP", pp, 0, Math.Max(pp, _pk.GetMovePP(move, ups)), value => SetPp(index, (int)value))];
         if (hasPpUps)
             cells.Add(form.Int($"ppUps{index}", $"Move {number} PP Ups", ups, 0, Legal.IsPPUpAvailable(move) ? 3 : 0, value => SetPpUps(index, (int)value)));
-        return new FormRow("", cells, $"type/{SlotMethods.GetMoveType(_pk, move):00}");
+        return new FormRow(MoveName(move), cells, $"type/{SlotMethods.GetMoveType(_pk, move):00}");
     }
 
     private void SetMove(int index, ushort move)

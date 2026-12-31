@@ -1,173 +1,108 @@
 package app.pkhexnative
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toAwtImage
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.preview
 import io.github.vinceglb.filekit.PlatformFile
 import java.awt.image.BufferedImage
-import java.io.File
 import java.util.Base64
 import javax.imageio.ImageIO
-import kotlin.io.path.createTempDirectory
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private val DESKTOP = DpSize(1000.dp, 700.dp)
-private val PHONE = DpSize(390.dp, 760.dp)
-
 /** The editors for parts of a save, which all share one screen. */
 @OptIn(ExperimentalTestApi::class)
-class SaveEditorScreenTest {
-    private lateinit var state: AppState
-    private val folder = createTempDirectory("editors").toFile()
-    private var picked = folder.resolve("picked")
+class SaveEditorScreenTest : ScreenTest() {
     private var played: ByteArray? = null
-
-    @AfterTest
-    fun cleanUp() {
-        folder.deleteRecursively()
-    }
-
-    private fun ComposeUiTest.start(size: DpSize, sample: String = "black2.sav") {
-        val saveFile = folder.resolve("main").apply { writeBytes(sample(sample)) }
-        setContent {
-            val scope = rememberCoroutineScope()
-            val platform = Platform(recovery = Recovery(PlatformFile(folder.resolve("recovery"))), player = { played = it })
-            state = remember { AppState(PkhexCore(nativeBridge()), scope, platform) }
-            val dialogs = SystemDialogs(
-                open = { state.open(PlatformFile(saveFile)) },
-                saveFile = { name -> state.exchange.writeTo(PlatformFile(folder.resolve(name))) },
-                chooseFile = { it(PlatformFile(picked)) },
-                choosePicture = { it(PlatformFile(picked)) },
-            )
-            Box(Modifier.requiredSize(size).testTag("window")) { AppContent(state, dialogs) }
-        }
-        onNodeWithText("Open save").performClick()
-        waitFor("Box 1")
-        onNodeWithText("Save data").performClick()
-    }
-
-    private fun ComposeUiTest.waitFor(text: String) = waitUntil("\"$text\" is shown", 30_000) {
-        onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
-    }
-
-    private fun ComposeUiTest.click(text: String) {
-        waitFor(text)
-        onAllNodesWithText(text).onLast().performClick()
-        settle()
-    }
+    override val platform get() = Platform(recovery = Recovery(PlatformFile(folder.resolve("recovery"))), player = { played = it })
 
     /** Runs an action, which may be in the menu of its row. */
     private fun ComposeUiTest.act(text: String) {
         waitForIdle()
-        if (onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) onAllNodesWithText("More").onLast().performClick()
+        if (onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) onAllNodes(hasText("More") and isSelectable().not()).onLast().performClick()
         click(text)
     }
 
-    private fun ComposeUiTest.settle() {
-        waitForIdle()
-        waitUntil("nothing is loading", 30_000) { !state.loading }
-        waitForIdle()
+    private fun ComposeUiTest.edit(title: String) {
+        state.edit(state.forms.available.editors.single { it.title == title }.id)
+        settle()
+        assertEquals(title, state.forms.current?.title)
     }
 
-    private fun ComposeUiTest.edit(editor: String) {
-        waitFor(editor)
-        onNodeWithText(editor).performScrollTo().performClick()
-        waitUntil("$editor is open", 30_000) { state.forms.current != null }
+    private fun ComposeUiTest.choose(file: ByteArray) {
+        picked = listOf(folder.resolve("picked").apply { writeBytes(file) })
+    }
+
+    private fun ComposeUiTest.type(label: String, text: String) {
+        onNodeWithContentDescription(label).performTextReplacement(text)
+        onNodeWithContentDescription(label).performImeAction()
         settle()
     }
 
     private fun ComposeUiTest.scrollTo(text: String) = onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true))
 
-    private fun ComposeUiTest.screenshot(name: String) {
-        waitForIdle()
-        val dialogs = onAllNodes(isDialog())
-        val node = if (dialogs.fetchSemanticsNodes().isNotEmpty()) dialogs.onLast() else onNodeWithTag("window")
-        val target = File(System.getProperty("screenshots"), "$name.png").apply { parentFile.mkdirs() }
-        ImageIO.write(node.captureToImage().toAwtImage(), "png", target)
-    }
-
     @Test
-    fun trainerInfoIsAppliedAsOneStep() = runComposeUiTest {
+    fun everyValueIsAStepOfItsOwn() = runScreenTest {
         start(PHONE)
-        waitFor("Trainer Info")
-        screenshot("editors-phone")
-        edit("Trainer Info")
-        onNodeWithText("Name").performTextReplacement("Hilda")
-        onNodeWithText("Money").performTextReplacement("1234")
-        settle()
-        screenshot("trainer-phone")
-        assertEquals("Ash", state.save?.trainerName)
-        click("Apply")
-        waitUntil("the editor is closed", 30_000) { state.forms.current == null }
+        click("Trainer")
+        type("Name", "Hilda")
         assertEquals("Hilda", state.save?.trainerName)
-        assertTrue(state.save!!.dirty)
-        state.undo()
-        settle()
-        assertEquals("Ash", state.save?.trainerName)
-        assertEquals(false, state.save?.canUndo)
+        type("Money", "1234")
+        screenshot("trainer-phone")
+        for (text in listOf("Apply", "Close", "Edited")) onNodeWithText(text).assertDoesNotExist()
+        press("Undo")
+        onNodeWithContentDescription("Money").assertTextEquals("0")
+        onNodeWithContentDescription("Name").assertTextEquals("Hilda")
+        press("Undo")
+        onNodeWithContentDescription("Name").assertTextEquals("Ash")
+        assertFalse(state.save!!.dirty)
+        assertFalse(state.save!!.canUndo)
+        press("Redo")
+        onNodeWithContentDescription("Name").assertTextEquals("Hilda")
     }
 
     @Test
-    fun changesAreOnlyDiscardedAfterAsking() = runComposeUiTest {
+    fun leavingAnEditorKeepsWhatWasTyped() = runScreenTest {
         start(DESKTOP)
-        edit("Trainer Info")
+        click("Trainer Info")
         screenshot("trainer-desktop")
-        onNodeWithText("Name").performTextReplacement("Hilda")
-        onNodeWithContentDescription("Close").performClick()
+        onNodeWithContentDescription("Name").performTextReplacement("Hilda")
+        click("Boxes")
+        assertNull(state.prompt)
+        assertEquals("Hilda", state.save?.trainerName)
+        state.open(PlatformFile(folder.resolve("main"))) // for example dropped on the window
         settle()
         waitFor("Discard your changes?")
         click("Cancel")
-        assertNotNull(state.forms.current)
-        state.open(PlatformFile(folder.resolve("main"))) // for example dropped on the window
-        settle()
-        waitFor("They will be lost")
-        click("Cancel")
-        onNodeWithContentDescription("Close").performClick()
-        settle()
-        click("Discard")
-        waitUntil("the editor is closed", 30_000) { state.forms.current == null }
-        assertEquals("Ash", state.save?.trainerName)
-        assertEquals(false, state.save?.dirty)
+        assertEquals("Hilda", state.save?.trainerName)
     }
 
     @Test
-    fun blockDataIsListed() = runComposeUiTest {
+    fun blockDataIsListed() = runScreenTest {
         start(DESKTOP, "brilliant-diamond.bin")
         edit("Block Data")
         waitFor("Search")
@@ -176,29 +111,42 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun itemsAreAddedAndCounted() = runComposeUiTest {
+    fun itemsAreAddedAndCounted() = runScreenTest {
+        start(PHONE)
+        click("Items")
+        fun counts() = state.forms.current!!.page.sections.firstNotNullOfOrNull { it.table }?.rows.orEmpty().associate { row -> row.cells.filterNotNull().let { cells -> (cells.first().display ?: row.label) to cells.first { it.label.endsWith("count") }.value!!.content } }
+        for (item in listOf("Repel", "Escape Rope")) {
+            scrollTo("Add an item")
+            onAllNodesWithText("Add an item").onLast().performClick()
+            waitFor("Search")
+            onNodeWithText("Search").performTextReplacement(item)
+            settle()
+            click(item)
+        }
+        assertEquals(mapOf("Repel" to "1", "Escape Rope" to "1"), counts())
+        type("Repel, count", "42")
+        press("Repel, count, one more")
+        assertEquals("43", counts()["Repel"])
+        screenshot("items-phone")
+
+        // With nothing left, the line stays until the user leaves.
+        press("Escape Rope, count, one less")
+        assertEquals(mapOf("Repel" to "43", "Escape Rope" to "0"), counts())
+        press("Repel, count, one less")
+        assertEquals(mapOf("Repel" to "42", "Escape Rope" to "0"), counts())
+        click("Key items")
+        state.forms.showPage(state.forms.current!!.pages.first().id)
+        settle()
+        assertEquals(mapOf("Repel" to "42"), counts())
+    }
+
+    @Test
+    fun longListsHaveASearch() = runScreenTest {
         start(PHONE)
         edit("Items")
-        scrollTo("Add an item")
-        click("Add an item")
-        waitFor("Search")
-        onNodeWithText("Search").performTextReplacement("Repel")
-        settle()
-        screenshot("items-picker-phone")
-        click("Repel")
-        onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasContentDescription("Repel, count"))
-        onNodeWithContentDescription("Repel, count").performTextReplacement("42")
-        settle()
-        screenshot("items-phone")
-        scrollTo("Give")
-        screenshot("items-tools-phone")
-        click("Apply")
-        waitUntil("the editor is closed", 30_000) { state.forms.current == null }
-        edit("Items")
-        waitFor("42")
         scrollTo("Give all items")
         click("Give all items")
-        click("Continue")
+        if (state.prompt != null) click("Continue")
         onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Search"))
         waitFor("found")
         screenshot("items-all-phone")
@@ -215,7 +163,7 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun flagsAreSearched() = runComposeUiTest {
+    fun flagsAreSearched() = runScreenTest {
         start(DESKTOP)
         edit("Event Flags")
         waitFor("found")
@@ -225,13 +173,13 @@ class SaveEditorScreenTest {
         settle()
         onNodeWithText("0303 Cobalion Captured").performClick()
         settle()
-        assertTrue(state.forms.hasChanges)
+        assertTrue(state.save!!.dirty)
         onNodeWithText("0303 Cobalion Captured").performClick() // back to how it was
         settle()
         click("Values")
         screenshot("values-desktop")
         click("Compare")
-        picked.writeBytes(sample("black2.sav"))
+        choose(sample("black2.sav"))
         click("Choose a save")
         waitFor("None")
         screenshot("compare-desktop")
@@ -239,15 +187,15 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun aRecordingIsImportedPlayedAndExported() = runComposeUiTest {
+    fun aRecordingIsImportedPlayedAndExported() = runScreenTest {
         start(PHONE)
         edit("Chatter")
-        picked.writeBytes(ByteArray(10))
+        choose(ByteArray(10))
         click("Import .pcm")
         waitFor("1000 bytes")
         click("OK")
         val recording = ByteArray(1000) { it.toByte() }
-        picked.writeBytes(recording)
+        choose(recording)
         click("Import .pcm")
         click("Play")
         assertEquals(44 + 8000, played?.size)
@@ -259,7 +207,7 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun aLinkLeadsToADetailPageAndBack() = runComposeUiTest {
+    fun aLinkLeadsToADetailPageAndBack() = runScreenTest {
         start(PHONE)
         edit("Mailbox")
         screenshot("mail-phone")
@@ -267,8 +215,7 @@ class SaveEditorScreenTest {
         click("Letter 15")
         waitFor("Author")
         screenshot("letter-phone")
-        onNodeWithText("Name").performTextReplacement("Bianca")
-        settle()
+        type("Name", "Bianca")
         onNodeWithContentDescription("Back to Mailbox").performClick()
         settle()
         waitFor("from Bianca")
@@ -276,20 +223,19 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun thePokedexIsATable() = runComposeUiTest {
+    fun thePokedexIsATable() = runScreenTest {
         start(PHONE, "ruby.sav")
         edit("Pokédex")
         screenshot("pokedex-phone")
     }
 
     @Test
-    fun aDetailPageCanHaveDetailPages() = runComposeUiTest {
+    fun aDetailPageCanHaveDetailPages() = runScreenTest {
         start(PHONE, "emerald.sav")
         edit("Secret Base")
         click("Secret Base 2")
         waitFor("Times entered")
-        onNodeWithText("Name").performTextReplacement("Brendan")
-        settle()
+        type("Name", "Brendan")
         screenshot("secret-base-phone")
         scrollTo("Pokémon 6")
         click("Pokémon 6")
@@ -301,11 +247,10 @@ class SaveEditorScreenTest {
         settle()
         waitFor("Brendan")
         assertNull(state.forms.current!!.page.parent)
-        assertTrue(state.forms.hasChanges)
     }
 
     @Test
-    fun theMiscEditorFitsOnAPhone() = runComposeUiTest {
+    fun theMiscEditorFitsOnAPhone() = runScreenTest {
         start(PHONE, "emerald.sav")
         edit("Misc Edits")
         screenshot("misc-phone")
@@ -318,13 +263,13 @@ class SaveEditorScreenTest {
         waitFor("Record streak")
         screenshot("misc-tower-phone")
         onAllNodes(hasContentDescription("Record streak, level 50")).onFirst().performTextReplacement("77")
-        state.forms.finishTyping() // as when leaving the field
+        state.forms.form.finishTyping() // as when leaving the field
         settle()
         assertTrue("77" in state.forms.current!!.page.sections.first { it.table != null }.table.toString())
     }
 
     @Test
-    fun hallOfFameTeamsAreShown() = runComposeUiTest {
+    fun hallOfFameTeamsAreShown() = runScreenTest {
         start(PHONE, "red.sav")
         edit("Hall of Fame")
         screenshot("fame-phone")
@@ -343,7 +288,7 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun giftsAreShown() = runComposeUiTest {
+    fun giftsAreShown() = runScreenTest {
         start(DESKTOP)
         edit("Mystery Gifts")
         screenshot("gifts-desktop")
@@ -352,7 +297,7 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun tappingAPictureDrawsOnIt() = runComposeUiTest {
+    fun tappingAPictureDrawsOnIt() = runScreenTest {
         start(PHONE, "platinum.sav")
         edit("Misc Edits")
         click("Pokétch")
@@ -372,7 +317,7 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun objectsArePutOnAMap() = runComposeUiTest {
+    fun objectsArePutOnAMap() = runScreenTest {
         start(DESKTOP, "soulsilver.sav")
         edit("Safari Zone")
         state.forms.showPage("self:0")
@@ -384,7 +329,7 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun aTableLinksToDetails() = runComposeUiTest {
+    fun aTableLinksToDetails() = runScreenTest {
         start(PHONE, "soulsilver.sav")
         edit("Pokédex")
         settle()
@@ -396,11 +341,11 @@ class SaveEditorScreenTest {
     }
 
     @Test
-    fun aSkinIsAPictureWithColours() = runComposeUiTest {
+    fun aSkinIsAPictureWithColours() = runScreenTest {
         start(DESKTOP, "black.sav")
         val picture = BufferedImage(256, 192, BufferedImage.TYPE_INT_RGB)
         for (x in 0 until 256) for (y in 0 until 192) picture.setRGB(x, y, if ((x / 16 + y / 16) % 2 == 0) 0xF80000 else 0x0000F8)
-        ImageIO.write(picture, "png", picked)
+        choose(java.io.ByteArrayOutputStream().also { ImageIO.write(picture, "png", it) }.toByteArray())
         edit("Downloaded Content")
         click("Import a picture")
         waitFor("C-Gear skin")
@@ -412,11 +357,10 @@ class SaveEditorScreenTest {
     private fun field(id: String) = state.forms.current!!.page.sections.flatMap { it.fields }.first { it.id == id }.value!!.content
 
     @Test
-    fun theOpenEditorIsInTheRecoveryCopy() = runComposeUiTest {
+    fun theOpenEditorIsInTheRecoveryCopy() = runScreenTest {
         start(PHONE)
         edit("Trainer Info")
-        onNodeWithText("Name").performTextReplacement("Hilda")
-        onNodeWithText("Money").performClick()
+        type("Name", "Hilda")
         val copy = folder.resolve("recovery/main")
         waitUntil("the copy is written", 30_000) { copy.exists() }
         val core = PkhexCore(nativeBridge())

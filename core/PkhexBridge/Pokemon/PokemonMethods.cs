@@ -3,32 +3,42 @@ using PKHeX.Core;
 
 namespace PkhexBridge;
 
-/// <summary><paramref name="Page"/> is the page to return, "main" by default.</summary>
+/// <param name="Page">The page to return besides the card, if any.</param>
 internal sealed record PokemonLoadArgs(int Save, SlotRef At, string? Page = null);
 internal sealed record PokemonArgs(int Save, string? Page = null);
-internal sealed record PokemonSetArgs(int Save, string Page, string Field, JsonElement Value);
-internal sealed record PokemonActionArgs(int Save, string Page, string Action);
+/// <param name="Page">The page with the field: "card" or another one.</param>
+/// <param name="Open">The page to return besides the card.</param>
+/// <param name="Preview">Only show what would change.</param>
+internal sealed record PokemonSetArgs(int Save, string Page, string Field, JsonElement Value, string? Open = null, bool Preview = false);
+internal sealed record PokemonActionArgs(int Save, string Page, string Action, string? Open = null);
 
-/// <summary>The Pokémon in the editor. It is only in the save after pokemon.store.</summary>
+/// <summary>The Pokémon in the editor. It is the one in the save, except in an empty slot.</summary>
 /// <param name="Place">What to call the slot.</param>
-/// <param name="IsNew">The slot is empty, so this is a new Pokémon.</param>
-/// <param name="Dirty">Whether there are changes that are not in the save.</param>
+/// <param name="IsNew">The slot is empty. Choosing a species puts a new Pokémon there.</param>
 /// <param name="Problems">How many problems make it illegal.</param>
 /// <param name="Sprite">See <see cref="SpriteName"/>.</param>
 /// <param name="Gender">"Male", "Female" or null.</param>
+/// <param name="Issue">The first problem.</param>
+/// <param name="Pages">All pages but the card.</param>
+/// <param name="Page">The one that is open.</param>
 internal sealed record PokemonState(
-    SlotRef At, string Place, bool IsNew, bool Dirty, int SpeciesId, string Species, string Nickname, int Level, bool Shiny, bool Egg,
-    bool Legal, int Problems, string Sprite, IReadOnlyList<TypeInfo> Types, string? Gender, IReadOnlyList<PageInfo> Pages, FormPage Page);
+    SlotRef At, string Place, bool IsNew, int SpeciesId, string Species, string Nickname, int Level, bool Shiny, bool Egg,
+    bool Legal, int Problems, string Sprite, IReadOnlyList<TypeInfo> Types, string? Gender, PokemonIssue? Issue, IReadOnlyList<PageInfo> Pages, FormPage Card, FormPage? Page);
+
+/// <param name="Fix">An action of the card that solves it.</param>
+internal sealed record PokemonIssue(string Text, FormAction? Fix);
 
 /// <param name="Parent">The page that leads to this one, for pages that are not tabs.</param>
-internal sealed record PageInfo(string Id, string Title, string? Parent = null);
+/// <param name="Summary">What is on the page, in one line.</param>
+internal sealed record PageInfo(string Id, string Title, string? Parent = null, string? Summary = null);
 
-internal sealed record PokemonStored(SaveInfo Save, PokemonState Pokemon);
+/// <summary>The save and the Pokémon after a change.</summary>
+internal sealed record PokemonChanged(SaveInfo Save, PokemonState Pokemon);
 
-internal sealed record PokemonImportArgs(int Save, string Page, string Text);
+internal sealed record PokemonImportArgs(int Save, string Text, string? Open = null);
 
 /// <param name="Notes">What could not be used.</param>
-internal sealed record PokemonImported(PokemonState Pokemon, IReadOnlyList<string> Notes);
+internal sealed record PokemonImported(SaveInfo Save, PokemonState Pokemon, IReadOnlyList<string> Notes);
 
 internal sealed record LegalMoves(IReadOnlyList<int> Moves);
 
@@ -39,13 +49,15 @@ internal static class PokemonMethods
         var json = BridgeJson.Default;
         methods.Add("pokemon.load", json.PokemonLoadArgs, json.ResultPokemonState, (args, _) => Load(args));
         methods.Add("pokemon.page", json.PokemonArgs, json.ResultPokemonState, (args, _) => Editor(args.Save).Describe(args.Page));
-        methods.Add("pokemon.set", json.PokemonSetArgs, json.ResultPokemonState, (args, _) =>
-            Editor(args.Save).Change(args.Page, form => form.Set(args.Field, args.Value)));
-        methods.Add("pokemon.action", json.PokemonActionArgs, json.ResultPokemonState, (args, _) =>
-            Editor(args.Save).Change(args.Page, form => form.Run(args.Action)));
+        methods.Add("pokemon.set", json.PokemonSetArgs, json.ResultPokemonChanged, (args, _) => Set(args));
+        methods.Add("pokemon.action", json.PokemonActionArgs, json.ResultPokemonChanged, (args, _) =>
+        {
+            var editor = Editor(args.Save);
+            editor.Run(args.Page, args.Action);
+            return Changed(args.Save, editor.Describe(args.Open));
+        });
         methods.Add("pokemon.legalMoves", json.PokemonArgs, json.ResultLegalMoves, (args, _) => new LegalMoves(Editor(args.Save).GetLegalMoves()));
-        methods.Add("pokemon.store", json.PokemonArgs, json.ResultPokemonStored, (args, _) => Store(args));
-        methods.Add("pokemon.import", json.PokemonImportArgs, json.ResultPokemonImported, (args, _) => Editor(args.Save).Import(args.Page, args.Text));
+        methods.Add("pokemon.import", json.PokemonImportArgs, json.ResultPokemonImported, (args, _) => Editor(args.Save).Import(args.Open, args.Text));
         methods.Add("pokemon.close", json.PokemonArgs, json.ResultNothing, (args, _) =>
         {
             Sessions.Get(args.Save).Editor = null;
@@ -72,11 +84,19 @@ internal static class PokemonMethods
         return state;
     }
 
-    private static PokemonStored Store(PokemonArgs args)
+    private static PokemonChanged Set(PokemonSetArgs args)
     {
         var editor = Editor(args.Save);
-        var session = Sessions.Get(args.Save);
-        editor.Store();
-        return new PokemonStored(SaveMethods.Describe(session), editor.Describe(args.Page));
+        void Put(FormBuilder form) => form.Set(args.Field, args.Value);
+        if (args.Preview)
+            return Changed(args.Save, editor.Preview(args.Page, Put, args.Open));
+        editor.Change(args.Page, Put, args.Field);
+        var state = editor.Describe(args.Open);
+        var page = args.Page == PokemonEditor.Card ? state.Card : args.Page == args.Open ? state.Page : null;
+        if (page?.Shows(args.Field, args.Value) != true)
+            Sessions.Get(args.Save).History.EndStep();
+        return Changed(args.Save, state);
     }
+
+    private static PokemonChanged Changed(int save, PokemonState pokemon) => new(SaveMethods.Describe(Sessions.Get(save)), pokemon);
 }

@@ -23,7 +23,6 @@ public class Gen45FormTests
     /// <summary>Puts the changes in the save, and opens the same editor for the file of it.</summary>
     private static int Again(int save, SaveFileType type, string editor)
     {
-        Commit(save);
         save = Reopen(save, type);
         OpenForm(save, editor);
         return save;
@@ -140,10 +139,8 @@ public class Gen45FormTests
         var save = OpenEditor(SaveFileType.HGSS, "misc");
         var id = Fields(FormPage(save, "records")).Keys.First(id => id.StartsWith("record"));
         Put(save, "records", id, 123);
-        Commit(save);
         OpenForm(save, "misc");
         Assert.Equal("123", Value(FormPage(save, "records"), id));
-        Commit(save); // reads only, which must not leave them open
         save = Reopen(save, SaveFileType.HGSS);
         OpenForm(save, "misc");
         Assert.Equal("123", Value(FormPage(save, "records"), id));

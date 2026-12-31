@@ -46,6 +46,7 @@ enum class Highlight { None, Selected, Source, Target }
  * One slot, narrow enough for six in a row on a phone.
  *
  * @param onMenu shows the actions, for the menu key
+ * @param raised for slots on a tinted panel
  */
 @Composable
 fun SlotCell(
@@ -56,9 +57,11 @@ fun SlotCell(
     onMenu: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    raised: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val pokemon = slot.pokemon
+    val normal = if (raised) colors.surfaceContainerLow else MaterialTheme.meanings.slot
     Surface(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
             .onKeyEvent {
@@ -76,8 +79,8 @@ fun SlotCell(
         shape = MaterialTheme.shapes.small,
         color = when {
             highlight != Highlight.None -> colors.primaryContainer
-            pokemon == null -> MaterialTheme.meanings.slot.copy(alpha = 0.6f)
-            else -> MaterialTheme.meanings.slot
+            pokemon == null -> normal.copy(alpha = 0.6f)
+            else -> normal
         },
         border = when (highlight) {
             Highlight.None -> null

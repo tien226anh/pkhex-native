@@ -16,8 +16,9 @@ data class BoxLayout(
     val tools: List<BoxToolGroup>,
 )
 
+/** @property count how many Pokémon are in it */
 @Serializable
-data class BoxDetail(val name: String, val wallpaper: Int? = null)
+data class BoxDetail(val name: String, val wallpaper: Int? = null, val count: Int = 0)
 
 @Serializable
 data class BoxToolGroup(val id: String, val title: String, val tools: List<BoxTool>) {

@@ -4,16 +4,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.put
 
-/** The Pokémon in the editor. A save has at most one, and it is only in its slot after [storePokemon]. */
+/** The Pokémon in the editor. A save has at most one. It is the one in its slot, because every change is stored at once. */
 @Serializable
 data class PokemonState(
     val at: SlotRef,
     /** What to call the place, for example "Box 1, slot 2". */
     val place: String,
-    /** The slot is empty, so this is a new Pokémon. */
+    /** The slot is empty. Choosing a species puts a new Pokémon there. */
     val isNew: Boolean,
-    /** Whether there are changes that are not in the slot. */
-    val dirty: Boolean,
     val speciesId: Int,
     val species: String,
     val nickname: String,
@@ -28,55 +26,91 @@ data class PokemonState(
     val types: List<PokemonType>,
     /** "Male", "Female" or null. */
     val gender: String? = null,
+    /** The first problem. */
+    val issue: PokemonIssue? = null,
+    /** All pages but the card. */
     val pages: List<PageInfo>,
-    /** The page that was asked for. */
-    val page: FormPage,
-)
+    /** What matters most, on one page. */
+    val card: FormPage,
+    /** The page that was asked for, if any. */
+    val page: FormPage? = null,
+) {
+    val name get() = if (egg) "Egg" else nickname.ifBlank { species }
+
+    companion object {
+        /** The id of [card]. */
+        const val CARD = "card"
+    }
+}
+
+/** @property fix an action of the card that solves it, if PKHeX knows one */
+@Serializable
+data class PokemonIssue(val text: String, val fix: FormAction? = null)
 
 @Serializable
 data class PokemonType(val id: Int, val name: String)
 
-/** [parent] is the page that leads to this one, for pages that are not tabs. */
+/**
+ * @property parent the page that leads to this one, for pages that are not tabs
+ * @property summary what is on it, in one line
+ */
 @Serializable
-data class PageInfo(val id: String, val title: String, val parent: String? = null)
+data class PageInfo(val id: String, val title: String, val parent: String? = null, val summary: String? = null)
 
+/** The save and the Pokémon after a change. */
 @Serializable
-class StoredPokemon(val save: SaveInfo, val pokemon: PokemonState)
+class PokemonChanged(val save: SaveInfo, val pokemon: PokemonState)
 
-/** Opens the Pokémon in a slot, or a new one if the slot is empty. */
-fun PkhexCore.loadPokemon(save: SaveInfo, at: SlotRef, page: String? = null): PokemonState = call("pokemon.load") {
+/** @property notes what could not be used */
+@Serializable
+class PokemonImported(val save: SaveInfo, val pokemon: PokemonState, val notes: List<String>)
+
+/** Opens the Pokémon in a slot, or a new one if the slot is empty. [open] is the page to return besides the card. */
+fun PkhexCore.loadPokemon(save: SaveInfo, at: SlotRef, open: String? = null): PokemonState = call("pokemon.load") {
     put(save)
     put("at", at)
-    put("page", page)
+    put("page", open)
 }
 
-fun PkhexCore.pokemonPage(save: SaveInfo, page: String): PokemonState = call("pokemon.page") {
+fun PkhexCore.pokemonPage(save: SaveInfo, open: String?): PokemonState = call("pokemon.page") {
     put(save)
-    put("page", page)
+    put("page", open)
 }
 
-/** Changes one field and everything that depends on it. If this fails, the Pokémon stays as it was. */
-fun PkhexCore.setField(save: SaveInfo, page: String, field: String, value: JsonElement): PokemonState = call("pokemon.set") {
+/**
+ * Changes one field and everything that depends on it, and stores the Pokémon. If this fails, all stays as it was.
+ *
+ * @param page the page with the field, which can be [PokemonState.CARD]
+ * @param open the page to return besides the card
+ * @param preview only shows what would change
+ */
+fun PkhexCore.setField(
+    save: SaveInfo, page: String, field: String, value: JsonElement, open: String? = null, preview: Boolean = false,
+): PokemonChanged = call("pokemon.set") {
     put(save)
     put("page", page)
     put("field", field)
     put("value", value)
+    put("open", open)
+    put("preview", preview)
 }
 
-fun PkhexCore.runAction(save: SaveInfo, page: String, action: String): PokemonState = call("pokemon.action") {
+fun PkhexCore.runAction(save: SaveInfo, page: String, action: String, open: String? = null): PokemonChanged = call("pokemon.action") {
     put(save)
     put("page", page)
     put("action", action)
+    put("open", open)
+}
+
+/** Changes the Pokémon in the editor to what a Showdown set says. */
+fun PkhexCore.applySet(save: SaveInfo, text: String, open: String? = null): PokemonImported = call("pokemon.import") {
+    put(save)
+    put("text", text)
+    put("open", open)
 }
 
 /** The moves that the Pokémon in the editor can know. */
 fun PkhexCore.legalMoves(save: SaveInfo): Set<Int> = call<LegalMoves>("pokemon.legalMoves") { put(save) }.moves.toSet()
-
-/** Puts the edited Pokémon in its slot. */
-fun PkhexCore.storePokemon(save: SaveInfo, page: String): StoredPokemon = call("pokemon.store") {
-    put(save)
-    put("page", page)
-}
 
 fun PkhexCore.closePokemon(save: SaveInfo) {
     call<Done>("pokemon.close") { put(save) }

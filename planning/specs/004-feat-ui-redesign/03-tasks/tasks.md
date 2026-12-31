@@ -1,6 +1,6 @@
 # Tasks: 004-feat-ui-redesign
 
-- **Built from plan version:** 1.1
+- **Built from plan version:** 2.0 (T001 to T015: 1.1)
 
 Each task starts with its tests and ends with screenshots in both themes.
 
@@ -30,3 +30,36 @@ Each task starts with its tests and ends with screenshots in both themes.
 ## Dependencies
 - T001 to T003 block everything else. T004 blocks T007, T008, T009 and T012.
 - T010 blocks T011. T008 and T009 look right only after T010.
+
+# Version 2
+
+T001 to T015 are done and stay in the app, except where a task below replaces them.
+
+## Phase 4: Storing at once
+- [x] T016 (FR-106, NFR-005, NFR-006, plan 2.0) Steps that can be replaced in `History.cs`; test that prints the time per change.
+- [x] T017 (FR-106, AC-120 to AC-122, AC-124, AC-125, plan 2.0) `pokemon.*` stores each change, with the flags for records and Pokédex and the trainer; `preview`; importing into a slot.
+- [x] T018 (FR-106, AC-118, plan 2.0) `form.*` stores each change and opens again after undo; bag and event flags.
+- [x] T019 (FR-106, AC-121, AC-123, plan 2.0) Kotlin: the new answers, `EditorState`, `SaveEditorState` and `AppState` without unsaved edits; "Save to box" and "Apply" go.
+
+## Phase 5: The card
+- [x] T020 (FR-101, NFR-004, plan 2.0) `PokemonEditor.Card.cs`: card, summaries, first problem with its suggestion; number of Pokémon per box.
+- [x] T021 (FR-101, AC-101 to AC-103, AC-105, plan 2.0) `PokemonCard.kt` with values to tap and the problem (replaces T008).
+- [x] T022 (FR-101, AC-104, plan 2.0) Stats with sliders, and moves (replaces T009).
+- [x] T023 (FR-101, AC-106, AC-107, plan 2.0) Folding sections; next and previous Pokémon.
+
+## Phase 6: Navigation and boxes
+- [x] T024 (FR-104, FR-108, AC-115, AC-116, AC-119, plan 2.0) Three layouts, list, bar, More, This file, size of the window (replaces T005 and T012).
+- [x] T025 (FR-107, NFR-007, plan 2.0) `Settings.kt` on all platforms.
+- [x] T026 (FR-102, AC-108 to AC-110, plan 2.0) Party above or below, tabs for the boxes, menu.
+- [x] T027 (FR-103, AC-111 to AC-114, plan 2.0) Actions below the card, empty slot, messages with Undo.
+
+## Phase 7: Forms
+- [x] T028 (FR-105, AC-117, plan 2.0) Fields as lines, editors beside the list (replaces T010 and the editor frame of T013).
+
+## Final phase: Verification of version 2
+- [x] T029 (NFR-001 to NFR-004, plan 2.0) Screenshots of all screens at four sizes and with large text; every field and action of version 1 can still be reached.
+- [x] T030 (all, plan 2.0) `mise run test`, `build-desktop`, `build-android`, `test-android`; by hand on the emulator and desktop; `verification.md` for spec 2.0; README.
+
+## Dependencies of version 2
+- T016 blocks T017 and T018; both block T019. T019 blocks everything after it.
+- T020 blocks T021 to T023. T025 blocks T026. T021 blocks T027.

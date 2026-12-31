@@ -87,19 +87,25 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
         {
             Load(save, slot);
             Set(save, "main", "species", (int)Species.Pikachu + slot);
-            Store(save);
         }
-        var next = Load(save, 1).ToString();
+        var next = State();
         Load(save, 0);
         Set(save, "main", "level", 77);
-        Store(save);
-        Assert.Equal(next, Load(save, 1).ToString());
+        Assert.Equal(next, State());
         if (Sessions.Get(save).Save.Generation > 2 && type != SaveFileType.LGPE) // these close the gap
         {
             Ok(Delete(save, 0, 0));
-            Assert.Equal(next, Load(save, 1).ToString());
+            Assert.Equal(next, State());
         }
         Close(save);
+
+        // Without the first problem, because suggestions are partly random.
+        string State()
+        {
+            var state = System.Text.Json.Nodes.JsonObject.Create(Load(save, 1))!;
+            state.Remove("issue");
+            return state.ToString();
+        }
     }
 
     [Theory, MemberData(nameof(AllTypes))]
@@ -107,7 +113,8 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
     {
         var save = OpenBlank(type);
         Prepare(save);
-        var stored = Store(save).GetProperty("pokemon");
+        var stored = Page(save, "main");
+        var start = Sessions.Get(save).Save;
         var problems = new List<string>();
         var count = 0;
         foreach (var page in Pages(stored))
@@ -138,18 +145,12 @@ public partial class PokemonEditorTests(ITestOutputHelper output)
                     problems.Add($"{page}.{id} = {expected}, but it shows {(shown.ContainsKey(id) ? Value(reply.GetProperty("ok"), id) : "nothing")}");
                 else if (!NotStored.Contains(id))
                 {
-                    var storedReply = Call("pokemon.store", JsonSerializer.Serialize(new { save }));
-                    if (storedReply.TryGetProperty("error", out var storeError))
-                        problems.Add($"{page}.{id} = {expected}, store: {storeError}");
-                    else
-                    {
-                        var again = Fields(Load(save, 0, page));
-                        if (!again.TryGetValue(id, out var kept) || kept.GetProperty("value").ToString() != expected)
-                            problems.Add($"{page}.{id} = {expected}, but the save has {(again.ContainsKey(id) ? kept.ToString() : "nothing")}");
-                        if (reply.GetProperty("ok").GetProperty("dirty").GetBoolean())
-                            Undo(save);
-                    }
+                    var again = Fields(Load(save, 0, page));
+                    if (!again.TryGetValue(id, out var kept) || kept.GetProperty("value").ToString() != expected)
+                        problems.Add($"{page}.{id} = {expected}, but the save has {(again.ContainsKey(id) ? kept.ToString() : "nothing")}");
                 }
+                while (Sessions.Get(save).Save != start)
+                    Undo(save);
             }
         }
         output.WriteLine($"{count} fields");

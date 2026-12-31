@@ -34,6 +34,12 @@ internal sealed class EventFlagsForm<TSave, TWork>(SaveFile save, TSave block, O
 
     public override void Finish() => _events.Save();
 
+    public override void Continue(SaveForm earlier)
+    {
+        var form = (EventFlagsForm<TSave, TWork>)earlier;
+        (_flagType, _valueType, _flag, _value, _differences) = (form._flagType, form._valueType, form._flag, form._value, form._differences);
+    }
+
     public override void Add(FormBuilder form, string page)
     {
         switch (page)

@@ -20,7 +20,6 @@ public class SlotTests
             Load(save, slot);
             Set(save, "main", "species", species[slot]);
             Set(save, "main", "level", 20 + slot);
-            Store(save);
         }
         return (save, species);
     }
@@ -169,13 +168,11 @@ public class SlotTests
             MoveTo(save, Where(save, species[0]), Party(0));
             var state = Load(save, Party(0));
             Assert.Equal("Party, slot 1", state.GetProperty("place").GetString());
-            Assert.False(state.GetProperty("dirty").GetBoolean());
             Set(save, "main", "level", 55);
             var hasStatus = Fields(Page(save, "stats")).TryGetValue("status", out var status);
             Assert.Equal(type is not (SaveFileType.Colosseum or SaveFileType.XD), hasStatus);
             if (hasStatus)
                 Set(save, "stats", "status", status.GetProperty("options")[1].GetProperty("value").GetInt32());
-            Store(save);
             Assert.Equal(55, Data(save).GetPartySlotAtIndex(0).CurrentLevel);
             Assert.Equal(55, Data(save).GetPartySlotAtIndex(0).Stat_Level);
             Assert.Equal(hasStatus, Data(save).GetPartySlotAtIndex(0).Status_Condition != 0);
@@ -183,7 +180,7 @@ public class SlotTests
             // A new one goes to the first free slot.
             Assert.True(Load(save, Party(5)).GetProperty("isNew").GetBoolean());
             Set(save, "main", "species", species[1]);
-            var stored = Store(save).GetProperty("pokemon");
+            var stored = Page(save, "main");
             Assert.Equal("Party, slot 2", stored.GetProperty("place").GetString());
             Assert.Equal(2, Data(save).PartyCount);
         }
@@ -197,7 +194,6 @@ public class SlotTests
         MoveTo(save, At(0, 1), Party(0));
         Load(save, Party(0));
         Set(save, "cosmetic", "mood", 25);
-        Store(save);
         Assert.Equal(25, ((G4PKM)Data(save).GetPartySlotAtIndex(0)).WalkingMood);
         Load(save, 0);
         Assert.DoesNotContain("mood", Fields(Page(save, "cosmetic")).Keys);
@@ -212,8 +208,7 @@ public class SlotTests
         var save = OpenSample(GameVersion.B2);
         MoveTo(save, At(0, 1), Party(0));
         Load(save, Party(0));
-        Set(save, "main", "egg", true);
-        Assert.Equal("empty_party", ErrorCode(Call("pokemon.store", Json(new { save }))));
+        Assert.Equal("empty_party", ErrorCode(TrySet(save, "main", "egg", true)));
         Assert.False(Data(save).GetPartySlotAtIndex(0).IsEgg);
         Close(save);
     }
@@ -399,7 +394,6 @@ public class SlotTests
         var move = PokemonEditorTests.GetList(save, "moves")[1];
         Load(save);
         Set(save, "moves", "move0", move);
-        Store(save);
         var preview = Ok(Call("slots.preview", Json(new { save, at = At(0, 0) })));
         Assert.Equal("Box 1, slot 1", preview.GetProperty("place").GetString());
         Assert.NotEqual("", preview.GetProperty("moves")[0].GetProperty("name").GetString());

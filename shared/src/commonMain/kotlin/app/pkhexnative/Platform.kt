@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 
 /** What only some platforms do. A missing part hides the feature. */
 class Platform(
+    val settings: SettingsFile? = null,
     /** Phones close apps in the background without asking, so they keep a copy of unsaved changes. */
     val recovery: Recovery? = null,
     val overwriter: Overwriter? = null,

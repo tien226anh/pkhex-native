@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.nio.file.Files
 import kotlin.io.path.createTempDirectory
@@ -45,13 +46,13 @@ class SaveSafetyTest {
     }
 
     private suspend fun CoroutineScope.delete(state: AppState, index: Int) {
-        state.editor.open(SlotRef.box(0, state.boxes.box!!.slots.filter { it.pokemon != null }[index].at.slot))
-        settle()
-        state.editor.delete()
+        val slot = state.boxes.box!!.slots.filter { it.pokemon != null }[index]
+        state.boxes.delete(slot.at, slot.pokemon!!.name)
         settle()
     }
 
-    private fun EditorState.field(id: String) = pokemon!!.page.sections.flatMap { it.fields }.single { it.id == id }
+    private fun EditorState.field(id: String) =
+        pokemon!!.let { it.card.sections + it.page?.sections.orEmpty() }.flatMap { it.fields }.single { it.id == id }
 
     private suspend fun CoroutineScope.openAndDelete(state: AppState) {
         state.open(PlatformFile(original))
@@ -63,59 +64,39 @@ class SaveSafetyTest {
     private suspend fun CoroutineScope.edit(state: AppState, slot: Int, nickname: String) {
         state.editor.open(SlotRef.box(0, slot))
         settle()
-        state.editor.type(state.editor.field("nickname"), nickname)
+        state.editor.card.type(state.editor.field("nickname"), nickname)
     }
 
     @Test
-    fun unfinishedEditsAreNotLostWithoutAsking() = runBlocking<Unit> {
+    fun whatIsBeingTypedIsStoredBeforeAnythingElse() = runBlocking<Unit> {
         val state = state()
         state.open(PlatformFile(original))
         settle()
         edit(state, 1, "Bolt")
         assertFalse(state.save!!.dirty)
-
-        state.editor.open(SlotRef.box(0, 0))
-        settle()
-        assertEquals("Discard the changes to Sparky?", state.prompt!!.title)
-        state.declinePrompt()
-        settle()
-        assertEquals("Bolt", state.editor.text(state.editor.field("nickname")))
-
-        state.open(PlatformFile(original))
+        state.ifChangesMayBeLost("Close") { error("This has to ask first") }
         settle()
         assertEquals("Discard your changes?", state.prompt!!.title)
         state.declinePrompt()
 
-        state.editor.close()
+        state.editor.open(SlotRef.box(0, 0))
         settle()
-        state.acceptPrompt()
-        settle()
-        assertNull(state.editor.pokemon)
-        assertEquals("Sparky", state.pokemon[1].nickname)
-    }
+        assertNull(state.prompt)
+        assertEquals("Bolt", state.pokemon[1].nickname)
+        assertTrue(state.save!!.dirty)
 
-    @Test
-    fun exportingOffersToIncludeTheEditedPokemon() = runBlocking<Unit> {
         val target = folder.resolve("copy")
-        val state = state()
-        state.open(PlatformFile(original))
-        settle()
-        edit(state, 1, "Bolt")
+        edit(state, 1, "Zap")
         state.export { state.exportTo(PlatformFile(target)) }
         settle()
-        assertEquals("Include the changes to Sparky?", state.prompt!!.title)
-        assertFalse(target.exists())
-        state.acceptPrompt()
-        settle()
-
         val again = state()
         again.open(PlatformFile(target))
         settle()
-        assertEquals("Bolt", again.pokemon[1].nickname)
+        assertEquals("Zap", again.pokemon[1].nickname)
     }
 
     @Test
-    fun aRefusedTextStaysInTheFieldAndIsNotStored() = runBlocking<Unit> {
+    fun aRefusedValueStaysInTheFieldAndIsNotStored() = runBlocking<Unit> {
         val state = state()
         state.open(PlatformFile(original))
         settle()
@@ -124,30 +105,43 @@ class SaveSafetyTest {
         state.editor.showPage("text")
         settle()
         val bytes = state.editor.field("nicknameBytes")
-        state.editor.type(bytes, "1".repeat(52)) // PKHeX would take this for encrypted data
-        state.editor.finishTyping()
+        state.editor.section.type(bytes, "1".repeat(52)) // PKHeX would take this for encrypted data
+        state.editor.section.finishTyping()
         settle()
         assertNull(state.prompt)
-        assertNotNull(state.editor.problem(bytes))
-        assertEquals("1".repeat(52), state.editor.text(bytes))
+        assertNotNull(state.editor.section.problem(bytes))
+        assertEquals("1".repeat(52), state.editor.section.text(bytes))
+        assertFalse(state.save!!.dirty)
 
-        state.editor.store()
+        // Undo takes it back, although it is not a step yet.
+        assertTrue(state.canUndo)
+        state.undo()
+        settle()
+        assertNull(state.editor.section.problem(bytes))
+        assertFalse(state.canUndo)
+
+        // Going on says why it is lost, but only once.
+        state.editor.section.type(bytes, "1".repeat(52))
+        state.editor.open(SlotRef.box(0, 0))
         settle()
         assertNotNull(state.prompt)
+        state.acceptPrompt()
+        state.editor.open(SlotRef.box(0, 0))
+        settle()
+        assertNull(state.prompt)
+        assertEquals(SlotRef.box(0, 0), state.editor.pokemon!!.at)
         assertFalse(state.save!!.dirty)
-        assertEquals("Sparky", state.pokemon[1].nickname)
     }
 
     @Test
-    fun theEditorFollowsUndoAndRedo() = runBlocking<Unit> {
+    fun theCardFollowsUndoAndRedo() = runBlocking<Unit> {
         val state = state()
         state.open(PlatformFile(original))
         settle()
         edit(state, 1, "Bolt")
-        state.editor.store() // also applies what was typed
+        state.editor.card.finishTyping()
         settle()
         assertEquals("Bolt", state.pokemon[1].nickname)
-        assertFalse(state.editor.hasChanges)
 
         state.undo()
         settle()
@@ -156,38 +150,78 @@ class SaveSafetyTest {
         settle()
         assertEquals("Bolt", state.editor.pokemon!!.nickname)
 
-        // An unfinished edit stays.
-        state.editor.type(state.editor.field("nickname"), "Zap")
+        // Undo while typing takes back what was typed.
+        state.editor.card.type(state.editor.field("nickname"), "Zap")
         state.undo()
         settle()
-        assertEquals("Zap", state.editor.text(state.editor.field("nickname")))
-        assertEquals("Sparky", state.pokemon[1].nickname)
+        assertEquals("Bolt", state.editor.card.text(state.editor.field("nickname")))
+        assertEquals("Bolt", state.pokemon[1].nickname)
     }
 
     @Test
-    fun unfinishedEditsSurviveTheAppBeingClosed() = runBlocking<Unit> {
-        val recovery = Recovery(PlatformFile(folder.resolve("recovery")))
-        val platform = Platform(recovery = recovery)
-        val state = state(platform)
+    fun draggingOnlyStoresTheLastPosition() = runBlocking<Unit> {
+        val state = state()
         state.open(PlatformFile(original))
         settle()
-        edit(state, 1, "Bolt")
-        state.editor.finishTyping()
+        state.editor.open(SlotRef.box(0, 1))
         settle()
-        assertNotNull(recovery.find())
+        val field = state.editor.pokemon!!.card.sections.first { it.title == "Stats" }.table!!.rows[1].cells[2]!!
+        fun shown() = state.editor.pokemon!!.card.sections.first { it.title == "Stats" }.table!!.rows[1].let { it.cells[0]!!.value!!.content.toInt() }
+        val before = shown()
+        for (value in 4..252 step 4) state.editor.preview(field, JsonPrimitive(value))
+        settle()
+        assertTrue(shown() > before)
+        assertFalse(state.save!!.dirty)
+        state.editor.drop(field, JsonPrimitive(100))
+        settle()
+        assertTrue(state.save!!.dirty)
+        val after = shown()
+        state.undo()
+        settle()
+        assertEquals(before, shown())
+        assertFalse(state.save!!.canUndo)
+        state.redo()
+        settle()
+        assertEquals(after, shown())
+    }
 
-        val next = state(platform)
-        next.offerRecovery()
+    @Test
+    fun theNextPokemonIsTheOneInTheNextUsedSlot() = runBlocking<Unit> {
+        val state = state()
+        state.open(PlatformFile(original))
         settle()
-        next.acceptPrompt()
+        state.boxes.move(SlotRef.box(0, 1), SlotRef.box(0, 9), copy = true)
         settle()
-        assertEquals("Bolt", next.pokemon[1].nickname)
+        state.editor.open(SlotRef.box(0, 0))
+        settle()
+        val slots = mutableListOf<Int>()
+        repeat(3) {
+            state.editor.step(1)
+            settle()
+            slots += state.editor.pokemon!!.at.slot
+        }
+        state.editor.step(-1)
+        settle()
+        assertEquals(listOf(1, 9, 0, 9), slots + state.editor.pokemon!!.at.slot)
+    }
 
-        state.editor.close()
+    @Test
+    fun settingsAreKept() = runBlocking<Unit> {
+        val file = folder.resolve("app/settings.json")
+        val platform = Platform(settings = SettingsFile(PlatformFile(file.parentFile)))
+        val state = state(platform)
         settle()
-        state.acceptPrompt()
+        assertEquals(Settings(), state.settings) // nothing is there yet
+        state.change(Settings(partyBelow = true))
         settle()
-        assertNull(recovery.find())
+        assertTrue(state(platform).also { settle() }.settings.partyBelow)
+
+        file.writeText("""{"partyBelow": true, "somethingNew": [1]}""") // from a newer version
+        assertTrue(state(platform).also { settle() }.settings.partyBelow)
+        for (damaged in listOf("", "{", "[]", """{"partyBelow": 5}""")) {
+            file.writeText(damaged)
+            assertEquals(Settings(), state(platform).also { settle() }.settings, damaged)
+        }
     }
 
     @Test

@@ -15,18 +15,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,7 +41,6 @@ import app.pkhexnative.core.FormPage
 import app.pkhexnative.core.FormRow
 import app.pkhexnative.core.FormTable
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.contentOrNull
 
 /** What a form shows and what happens when it is changed. */
 interface FormState {
@@ -76,71 +74,10 @@ class FormOptions(
     val recommendedLabel: String = ""
 )
 
-/**
- * How much room a form has. Short fields share a line, if the longest of them fits.
- *
- * @param fontScale how much larger than normal the user wants text
- */
-class FormSpace(val width: Dp, private val fontScale: Float) {
-    private val columns = when {
-        width < 270.dp -> 1
-        width < 620.dp -> 2
-        else -> 3
-    }
-    private val column = (width - GAP * (columns - 1)) / columns
-
-    /** Puts fields that follow each other in lines. */
-    internal fun lines(fields: List<FormField>): List<List<FormField>> {
-        val lines = mutableListOf<MutableList<FormField>>()
-        var open = false // whether another short field fits in the last line
-        for (field in fields) {
-            val short = columns > 1 && field.isShort()
-            if (short && open && lines.last().size < columns) lines.last() += field else lines += mutableListOf(field)
-            open = short
-        }
-        return lines
-    }
-
-    /** A single field may take the whole line, unless that makes it very wide. */
-    internal fun fills(line: List<FormField>) = columns < 3 || !line.first().isShort()
-    internal val perLine get() = columns
-
-    private fun FormField.isShort(): Boolean {
-        val room = (column - 32.dp).value / fontScale // inside the field
-        val picture = if (picture == null) 0f else 34f
-        val remark = maxOf(if (kind == FormField.CHOICE) 0 else display?.length ?: 0, mark?.length ?: 0) * 6.8f
-        fun title() = label.length * 6.4f <= room
-        fun remarkFits() = remark <= room * 1.7f // in two lines
-        return when (kind) {
-            FormField.INT, FormField.HEX, FormField.DATE, FormField.TIME -> title() && remarkFits()
-            FormField.INFO -> title() && remarkFits() && max == null && (value?.contentOrNull?.length
-                ?: 0) * CHARACTER <= room
-
-            FormField.TEXT -> {
-                val symbols = if (characters == null) 0f else 36f
-                title() && remarkFits() && (maxLength ?: Int.MAX_VALUE).coerceAtLeast(
-                    value?.contentOrNull?.length ?: 0
-                ) * CHARACTER <= room - symbols
-            }
-
-            FormField.CHOICE -> title() && remarkFits() && (display?.length ?: 0) * CHARACTER <= room - 22 - picture
-            FormField.BOOL -> {
-                val beside = room - 54
-                label.length * CHARACTER <= beside * 1.7f && label.split(' ')
-                    .maxOf { it.length } * CHARACTER <= beside && remark <= beside * 1.7f
-            }
-            // Two links in a line are only clear if they have some space.
-            FormField.PAGE -> column >= 240.dp && label.length * CHARACTER <= room - 22 - picture && remark <= (room - 22 - picture) * 1.7f
-            else -> false
-        }
-    }
-
-    internal companion object {
-        val GAP = 8.dp
-
-        /** About how wide a character is. */
-        const val CHARACTER = 8.2f
-    }
+/** How much room a form has. */
+class FormSpace(val width: Dp) {
+    /** The width of all values, so that they are below each other. */
+    val value = (width * 0.5f).coerceAtMost(300.dp)
 }
 
 /** A list with a form in it, which knows how much room there is. */
@@ -150,46 +87,36 @@ fun FormList(
     state: LazyListState = rememberLazyListState(),
     content: LazyListScope.(FormSpace) -> Unit
 ) = BoxWithConstraints(modifier) {
-    val space = FormSpace(maxWidth - 32.dp, LocalDensity.current.fontScale)
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state,
-        PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(FormSpace.GAP)
-    ) { content(space) }
+    val space = FormSpace(maxWidth - 32.dp)
+    LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { content(space) }
 }
 
-/** Draws the sections of a page. Pages can have hundreds of fields, so they belong in a lazy list. */
-fun LazyListScope.form(page: FormPage, state: FormState, space: FormSpace) =
+/** Draws the sections of a page. Pages can have hundreds of fields, so they belong in a lazy list. [modifier] is for each item. */
+fun LazyListScope.form(page: FormPage, state: FormState, space: FormSpace, modifier: Modifier = Modifier) =
     page.sections.forEachIndexed { index, section ->
         if (section.title.isNotEmpty()) {
-            item("title $index") { Heading(section.title, Modifier.padding(top = if (index == 0) 0.dp else 12.dp)) }
+            item("title $index") { Heading(section.title, modifier.padding(top = if (index == 0) 4.dp else 18.dp, bottom = 4.dp)) }
         }
-        section.table?.takeIf { it.rows.isNotEmpty() }?.let { table(it, "table $index", state, space) }
-        items(space.lines(section.fields), key = { it.first().id }) { line -> Line(line, state, space) }
+        section.table?.takeIf { it.rows.isNotEmpty() }?.let { table(it, "table $index", state, space, modifier) }
+        itemsIndexed(section.fields, key = { _, field -> "field ${field.id}" }) { line, field ->
+            Column(modifier) {
+                if (line > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Field(field, state, space)
+            }
+        }
         section.text?.let { lines ->
             item("text $index") {
-                SelectionContainer {
+                SelectionContainer(modifier.padding(vertical = 4.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        lines.forEach {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
+                        lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }
         }
         if (section.actions.isNotEmpty()) {
             item("actions $index") {
-                ActionRow(section.actions.map { action ->
-                    Action(
-                        action.label,
-                        action.icon,
-                        !action.disabled
-                    ) { state.run(action) }
-                })
+                val actions = section.actions.map { action -> Action(action.label, action.icon, !action.disabled) { state.run(action) } }
+                ActionRow(actions, modifier.padding(vertical = 6.dp))
             }
         }
     }
@@ -201,19 +128,12 @@ private val FormAction.icon
         else -> null
     }
 
-@Composable
-private fun Line(fields: List<FormField>, state: FormState, space: FormSpace) =
-    Row(horizontalArrangement = Arrangement.spacedBy(FormSpace.GAP)) {
-        fields.forEach { field -> key(field.id) { Field(field, state, Modifier.weight(1f)) } }
-        if (!space.fills(fields)) repeat(space.perLine - fields.size) { Spacer(Modifier.weight(1f)) }
-    }
-
 /** Rows are items of their own, because there can be hundreds. */
-private fun LazyListScope.table(table: FormTable, key: String, state: FormState, space: FormSpace) {
+private fun LazyListScope.table(table: FormTable, key: String, state: FormState, space: FormSpace, modifier: Modifier) {
     val layout = TableLayout(table, space)
     // Every cell has its own name for screen readers.
     item(key) {
-        TableRow(null, layout, Modifier.clearAndSetSemantics {}) {
+        TableRow(null, layout, modifier.clearAndSetSemantics {}) {
             table.columns.forEachIndexed { column, title ->
                 val style = MaterialTheme.typography.labelMedium
                 Text(
@@ -232,10 +152,10 @@ private fun LazyListScope.table(table: FormTable, key: String, state: FormState,
         }
     }
     itemsIndexed(table.rows, key = { index, _ -> "$key row $index" }) { _, row ->
-        TableRow(row, layout) {
+        TableRow(row, layout, modifier.padding(vertical = 3.dp)) {
             row.cells.forEachIndexed { column, cell ->
-                val modifier = Modifier.weight(layout.columns[column])
-                if (cell == null) Spacer(modifier) else Cell(cell, state, modifier, steps = column == layout.steps)
+                val width = Modifier.weight(layout.columns[column])
+                if (cell == null) Spacer(width) else Cell(cell, state, width, steps = column == layout.steps)
             }
         }
     }
@@ -288,12 +208,7 @@ private fun TableRow(
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         if (layout.hasPictures) Picture(row?.picture)
         if (layout.label > 0) {
-            val colors = MaterialTheme.colorScheme
-            val [sign, meaning, color] = when (row?.trend) {
-                FormRow.UP -> Triple(" +", ", raised", colors.error) // as in the games
-                FormRow.DOWN -> Triple(" −", ", lowered", colors.primary)
-                else -> Triple("", "", colors.onSurface)
-            }
+            val [sign, meaning, color] = trend(row?.trend)
             Text(
                 row?.label.orEmpty() + sign,
                 Modifier.weight(layout.label).then(if (sign.isEmpty()) Modifier else Modifier.semantics {
@@ -304,6 +219,17 @@ private fun TableRow(
         }
         cells()
     }
+
+/** The sign, the meaning for screen readers and the colour of what raises or lowers a row, as in the games. */
+@Composable
+internal fun trend(trend: String?): Triple<String, String, Color> {
+    val colors = MaterialTheme.colorScheme
+    return when (trend) {
+        FormRow.UP -> Triple(" +", ", raised", colors.error)
+        FormRow.DOWN -> Triple(" −", ", lowered", colors.primary)
+        else -> Triple("", "", colors.onSurface)
+    }
+}
 
 /** Draws a picture by its folder and name. Without one it leaves the space empty, so that rows stay aligned. */
 @Composable

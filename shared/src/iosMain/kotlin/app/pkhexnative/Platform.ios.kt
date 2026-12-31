@@ -25,8 +25,12 @@ import platform.Foundation.dataTaskWithURL
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-actual fun platform() =
-    Platform(recovery = Recovery(PlatformFile(FileKit.filesDir, "recovery")), downloader = ::download, player = ::play)
+actual fun platform() = Platform(
+    settings = SettingsFile(FileKit.filesDir),
+    recovery = Recovery(PlatformFile(FileKit.filesDir, "recovery")),
+    downloader = ::download,
+    player = ::play,
+)
 
 actual fun textClip(text: String) = ClipEntry.withPlainText(text)
 

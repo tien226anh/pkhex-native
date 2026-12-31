@@ -8,15 +8,17 @@ flags, Mystery Gifts and more, but not yet everything that PKHeX can.
 Changes only reach a file when you export. On desktop, a file that is replaced is copied first, to the `backups`
 folder in the app's data folder. On phones, unsaved changes are kept if the system closes the app.
 
-To move Pokémon with a mouse, drag them: two Pokémon trade places, Shift copies, and Alt replaces the other one. Right
-click shows all actions. On a touch screen, press and hold.
+A tap on a Pokémon opens its card, which shows it as a whole and is where you change it. Every change is stored at once in
+the open save and can be undone, one by one. Move and Copy ask for the new slot. With a mouse you can also drag: two
+Pokémon trade places, Shift copies, and Alt replaces the other one. Right click, or press and hold on a touch screen,
+shows all actions of a slot. The menu of the box moves the party above or below it.
 
 Pokémon come in and go out as files, Showdown sets, QR codes and whole boxes, from the menu of a slot or box. Pokémon
 from older games are converted where the games allow it. You can also drop files on the desktop window, or open them from
 another app on a phone. QR codes are read on the device. The app only goes online for a link to a team, after asking.
 
-The other parts of a save are under **Save data**, which also lists what the app lacks for that game. An editor's changes reach
-the save together when you choose Apply, as one step to undo.
+The other parts of a save have their own editors: in the list on the left, or under **More** in a narrow window. What the app
+still lacks for that game is listed under **More** or **This file**.
 
 ## Get started
 

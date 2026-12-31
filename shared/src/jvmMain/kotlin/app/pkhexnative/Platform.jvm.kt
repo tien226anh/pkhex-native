@@ -26,10 +26,11 @@ import javax.sound.sampled.LineEvent
 
 actual fun platform(): Platform {
     FileKit.init("PKHeX Native")
-    return desktopPlatform(FileKit.filesDir.file.toPath().resolve("backups"))
+    return desktopPlatform(FileKit.filesDir.file.toPath().resolve("backups"), SettingsFile(FileKit.filesDir))
 }
 
-internal fun desktopPlatform(backups: Path) = Platform(
+internal fun desktopPlatform(backups: Path, settings: SettingsFile? = null) = Platform(
+    settings = settings,
     overwriter = { file, data, backupName ->
         withContext(Dispatchers.IO) { overwrite(file.file.toPath(), data, backups, backupName).toString() }
     },

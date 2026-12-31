@@ -10,7 +10,16 @@ namespace PkhexBridge;
 /// <param name="Lists">Options that several fields of the page share, by the name in <see cref="FormField.List"/>.</param>
 internal sealed record FormPage(
     string Id, IReadOnlyList<FormSection> Sections, string? Title = null, string? Parent = null, int? Found = null,
-    IReadOnlyDictionary<string, IReadOnlyList<FormOption>>? Lists = null);
+    IReadOnlyDictionary<string, IReadOnlyList<FormOption>>? Lists = null)
+{
+    /// <summary>
+    /// Whether a field shows this value. After setting it, some do not: a choice such as "Add an item" does something
+    /// each time instead.
+    /// </summary>
+    public bool Shows(string field, JsonElement value) => Sections
+        .SelectMany(section => section.Fields.Concat(section.Table?.Rows.SelectMany(row => row.Cells).OfType<FormField>() ?? []))
+        .FirstOrDefault(shown => shown.Id == field)?.Value?.ToString() == value.ToString();
+}
 
 /// <summary>Which part of a long page to show.</summary>
 internal sealed record FormView(string Search = "", int Limit = FormView.DefaultLimit)

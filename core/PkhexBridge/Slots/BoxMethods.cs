@@ -18,7 +18,8 @@ internal sealed record BoxToolGroup(string Id, string Title, IReadOnlyList<BoxTo
 internal sealed record BoxTool(string Id, string Label);
 
 /// <param name="Wallpaper">The position in the list of wallpapers, or null if boxes have none.</param>
-internal sealed record BoxDetail(string Name, int? Wallpaper);
+/// <param name="Count">How many Pokémon are in it.</param>
+internal sealed record BoxDetail(string Name, int? Wallpaper, int Count);
 
 /// <param name="Unlocked">How many boxes the player can use, for games that unlock them one by one.</param>
 internal sealed record BoxLayout(
@@ -51,10 +52,24 @@ internal static class BoxMethods
     private static BoxLayout Layout(SaveFile save)
     {
         var wallpapers = Wallpapers.GetNames(save);
-        var boxes = Enumerable.Range(0, save.BoxCount).Select(box => new BoxDetail(GetName(save, box), wallpapers.Count == 0 ? null : ((IBoxDetailWallpaper)save).GetBoxWallpaper(box)));
+        var boxes = Enumerable.Range(0, save.BoxCount).Select(box => new BoxDetail(GetName(save, box), wallpapers.Count == 0 ? null : ((IBoxDetailWallpaper)save).GetBoxWallpaper(box), CountBox(save, box)));
         return new BoxLayout(
             [.. boxes], save is IBoxDetailName, GetMaxNameLength(save), [.. wallpapers.Select((name, index) => new FormOption(index, name))],
             save.BoxesUnlocked > 0 ? Math.Min(save.BoxesUnlocked, save.BoxCount) : null, GetTools(save));
+    }
+
+    /// <summary>Only looks whether a slot is in use, because reading every Pokémon takes long.</summary>
+    private static int CountBox(SaveFile save, int box)
+    {
+        var count = 0;
+        var data = new byte[save.SIZE_BOXSLOT];
+        for (var slot = 0; slot < save.BoxSlotCount; slot++)
+        {
+            save.GetBoxSlotRaw(box, slot, data);
+            if (save.IsPKMPresent(data))
+                count++;
+        }
+        return count;
     }
 
     /// <summary>The limits of PKHeX's SAV_BoxLayout.cs.</summary>

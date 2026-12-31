@@ -45,25 +45,11 @@ class Hero(
         val problems: Int?,
 )
 
-/**
- * Who a Pokémon is, on the colours of its types.
- *
- * @param onLegality shows why it is legal or not
- */
+/** Who a Pokémon is, on the colours of its types. */
 @Composable
-fun PokemonHero(
-    hero: Hero,
-    modifier: Modifier = Modifier,
-    onLegality: (() -> Unit)? = null,
-    end: @Composable () -> Unit = {}
-) {
-    val panel = MaterialTheme.colorScheme.surfaceContainerLow
-    val tint = MaterialTheme.meanings.typeTint
-    val tints = hero.types.map { TypeColors[it.id].copy(alpha = tint).compositeOver(panel) }
-    val background =
-        Brush.horizontalGradient(if (tints.isEmpty()) listOf(panel, panel) else listOf(tints.first(), tints.last()))
+fun PokemonHero(hero: Hero, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().background(background).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().background(typeBackground(hero.types)).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Sprite(SpriteKind.Pokemon, hero.sprite, Modifier.padding(end = 12.dp).size(96.dp, 80.dp))
@@ -94,16 +80,28 @@ fun PokemonHero(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
-                hero.types.forEach { Tag(it.name, Color.White, TypeColors[it.id]) }
-                if (hero.legal != null) Legality(hero.legal, hero.problems, onLegality)
+                TypeTags(hero.types)
+                if (hero.legal != null) Legality(hero.legal, hero.problems)
             }
         }
-        end()
     }
 }
 
+/** The colours of the types, from the first to the last. */
 @Composable
-private fun Legality(legal: Boolean, problems: Int?, onClick: (() -> Unit)?) {
+internal fun typeBackground(types: List<PokemonType>): Brush {
+    val panel = MaterialTheme.colorScheme.surfaceContainerLow
+    val tint = MaterialTheme.meanings.typeTint
+    val tints = types.map { TypeColors[it.id].copy(alpha = tint).compositeOver(panel) }
+    return Brush.horizontalGradient(if (tints.isEmpty()) listOf(panel, panel) else listOf(tints.first(), tints.last()))
+}
+
+@Composable
+internal fun TypeTags(types: List<PokemonType>) = types.forEach { Tag(it.name, Color.White, TypeColors[it.id]) }
+
+/** @param onClick shows why */
+@Composable
+internal fun Legality(legal: Boolean, problems: Int?, onClick: (() -> Unit)? = null) {
     val click = if (onClick == null) Modifier else Modifier.clip(MaterialTheme.shapes.extraSmall)
         .clickable(onClickLabel = "Show the report", onClick = onClick)
     Box(click.heightIn(min = 36.dp), Alignment.Center) {

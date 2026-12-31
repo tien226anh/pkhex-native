@@ -11,8 +11,11 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragData
 import androidx.compose.ui.draganddrop.dragData
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import java.awt.Desktop
 import java.awt.desktop.QuitStrategy
 import java.io.File
@@ -31,7 +34,8 @@ fun main() {
 
 @Composable
 internal fun AppWindow(state: AppState, onClose: () -> Unit) {
-    Window(onCloseRequest = { state.ifChangesMayBeLost("Discard and close", onClose) }, title = "PKHeX Native") {
+    val window = rememberWindowState(size = DpSize(1240.dp, 800.dp)) // so that the list, the box and the Pokémon fit beside each other
+    Window(onCloseRequest = { state.ifChangesMayBeLost("Discard and close", onClose) }, window, title = "PKHeX Native") {
         Box(Modifier.fillMaxSize().dragAndDropTarget({ true }, remember { FileDrop() })) { App(state) }
     }
 }

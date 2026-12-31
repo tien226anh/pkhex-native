@@ -53,7 +53,6 @@ public class Gen13FormTests
         Assert.All(flags.Values, flag => Assert.True(flag.GetProperty("value").GetBoolean()));
         Assert.Contains("Voltorb 3", flags["FlagVoltorb_3"].GetProperty("label").GetString());
         Put(save, "main", "FlagMewtwo", false);
-        Commit(save);
         Assert.Equal(["FlagMewtwo"], new G1OverworldSpawner((SAV1)Data(save)).GetFlagPairs().Where(pair => !pair.IsHidden).Select(pair => pair.Name));
         Close(save);
     }
@@ -72,7 +71,6 @@ public class Gen13FormTests
         Assert.Equal("Pikachu, Mew", Display(save, "main", "team:0"));
         Assert.Equal("Snorlax, Mew, Abra", Display(save, "main", "team:1"));
         Do(save, "team:0", "delete");
-        Commit(save);
 
         var red = (SAV1)Data(save);
         var fame = red.HallOfFame;
@@ -107,7 +105,6 @@ public class Gen13FormTests
         Assert.Equal("Pikachu, Mew", Display(save, "main", "team:7"));
         Do(save, "main", "partyEverywhere");
         Put(save, "team:9", "species0", 0);
-        Commit(save);
         save = Reopen(save, SaveFileType.Emerald);
         var teams = HallFame3Entry.GetEntries((SAV3)Data(save));
         Assert.Equal(("Pal1", 11, 0x1234_000Cu), (teams[49].GetMember(1).Nickname, teams[49].GetMember(1).Level, teams[49].GetMember(1).PID));
@@ -124,7 +121,6 @@ public class Gen13FormTests
         OpenForm(save, "misc");
         Do(save, "main", "gsBall");
         Assert.True(IsDisabled(save, "main", "gsBall"));
-        Commit(save);
         Assert.True(((SAV2)Data(save)).IsEnabledGSBallMobileEvent);
         Close(save);
     }
@@ -136,7 +132,6 @@ public class Gen13FormTests
         var before = Export(save).Data;
         Assert.Contains($"{((SAV2)Data(save)).ResetKey:00000}", TextOf(OpenForm(save, "clock")));
         Do(save, "main", "reset");
-        Commit(save);
         var expected = (SAV2)Data(Open(before, "main", SaveTypes.Get(SaveFileType.GSC).Id));
         expected.ResetRTC();
         Assert.Equal(expected.Write().ToArray(), Export(save).Data);
@@ -155,7 +150,6 @@ public class Gen13FormTests
         Put(save, "main", "elapsedDays", day);
         Put(save, "main", "elapsedHours", 7);
         Do(save, "main", "berryFix");
-        Commit(save);
         var clock = ((ISaveBlock3SmallHoenn)((SAV3)Data(save)).SmallBlock).ClockElapsed;
         Assert.Equal((expected, 7), (clock.Day, clock.Hour));
         Close(save);
@@ -176,7 +170,6 @@ public class Gen13FormTests
         OpenForm(save, "misc");
         Put(save, "painting:4", "shown", false);
         Put(save, "painting:1", "nickname", "Milo");
-        Commit(save);
         var after = ((SAV3)Data(save)).LargeBlock.Data;
         Assert.Equal(before[paintings..(paintings + 0x20)], after.Slice(paintings, 0x20).ToArray());
         Assert.Equal(before[(paintings + 0x40)..(paintings + 0x80)], after.Slice(paintings + 0x40, 0x40).ToArray());
@@ -196,7 +189,6 @@ public class Gen13FormTests
         Assert.Equal("invalid_value", ErrorCode(TryPut(save, "decoration:6", "add", (int)Decoration3.BRICK_DESK)));
         Put(save, "decoration:6", "place0", 0);
         Assert.Equal("2 of 40", Display(save, "decorations", "decoration:6"));
-        Commit(save);
         var dolls = ((ISaveBlock3LargeHoenn)((SAV3)Data(save)).LargeBlock).Decorations.Doll;
         Assert.Equal([Decoration3.LAPRAS_DOLL, Decoration3.MARILL_DOLL, Decoration3.NONE], dolls[..3].ToArray());
         Close(save);
@@ -236,7 +228,6 @@ public class Gen13FormTests
         Assert.True(IsDisabled(save, "ferry", "tickets"));
         Assert.False(IsDisabled(save, "ferry", "oldSeaMap"));
         Do(save, "ferry", "oldSeaMap");
-        Commit(save);
         var items = Data(save).Inventory.GetPouch(InventoryType.KeyItems).Items.Where(item => item.Index != 0).Select(item => (item.Index, item.Count));
         Assert.Equal([(0x109, 1), (0x113, 1), (0x172, 1), (0x173, 1), (0x178, 1)], items);
         Close(save);
@@ -267,7 +258,6 @@ public class Gen13FormTests
         OpenForm(save, "misc");
         Do(save, "main", "mirageIsland");
         Assert.True(IsDisabled(save, "main", "mirageIsland"));
-        Commit(save);
         Assert.Equal((ushort)Data(save).GetPartySlotAtIndex(0).PID, ((SAV3)Data(save)).GetWork(0x24));
         Close(save);
     }
@@ -285,7 +275,6 @@ public class Gen13FormTests
         Put(save, "records", "fameHours", 25);
         Put(save, "records", "fameMinutes", 6);
         Put(save, "records", "fameSeconds", 7);
-        Commit(save);
         Assert.Equal((25u << 16) | (6 << 8) | 7, ((SAV3)Data(save)).GetRecord(1));
         Close(save);
     }
@@ -299,7 +288,6 @@ public class Gen13FormTests
         OpenForm(save, "misc");
         Put(save, "minigames", "jumpScore", 65_000); // what PKHeX can read
         Put(save, "minigames", "berriesScore", 99_990);
-        Commit(save);
         var small = (ISaveBlock3SmallExpansion)((SAV3)Data(save)).SmallBlock;
         Assert.Equal((65_000u, 99_990u & 0xFFFF), (small.JoyfulJumpScore, small.JoyfulBerriesScore));
         OpenForm(save, "misc");
@@ -318,7 +306,6 @@ public class Gen13FormTests
         Put(save, "facility:4", "continueDoubles1", true);
         Assert.Equal("Gold Knowledge Symbol", Display(save, "frontier", "facility:4"));
         Assert.Equal("Silver Luck Symbol", Display(save, "frontier", "facility:5"));
-        Commit(save);
         var results = ((SAV3E)Data(save)).SmallBlock.BattleFrontier;
         Assert.Equal(42, results.GetStat(BattleFrontierFacility3.Factory, BattleFrontierBattleMode3.Doubles, BattleFrontierRecordType3.OpenLevel, BattleFrontierStatType3.RecordSwapped));
         Assert.True(results.GetContinueFlag(BattleFrontierFacility3.Factory, BattleFrontierBattleMode3.Doubles, BattleFrontierRecordType3.OpenLevel));
@@ -346,7 +333,6 @@ public class Gen13FormTests
         Put(save, "base:1", "name", "Milo");
         Put(save, "member:7", "species", (int)Species.Unown); // the second Pokémon of the second base
         Put(save, "member:7", "level", 1);
-        Commit(save);
         var secret = ((ISaveBlock3LargeHoenn)((SAV3)Data(save)).LargeBlock).SecretBases.Bases;
         Assert.Equal(["Bo3", "Milo"], secret.Select(found => found.OriginalTrainerName));
         Assert.Equal(((ushort)Species.Unown, (byte)2), (secret[1].Team.Team[1].Species, secret[1].Team.Team[1].Level));

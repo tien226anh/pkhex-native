@@ -36,16 +36,16 @@ internal sealed partial class PokemonEditor
     private LegalityAnalysis? _legality;
 
     /// <summary>Suggestions are partly random, so the ones that were shown are kept until the Pokémon changes.</summary>
-    private Suggestions _suggested = new();
+    private Suggested _suggested = new();
 
-    private sealed class Suggestions
+    private sealed class Suggested
     {
         public ushort[]? Moves { get; set; }
         public ushort[]? RelearnMoves { get; set; }
         public byte? Ball { get; set; }
     }
 
-    private void Forget() => (_legality, _suggested) = (null, new Suggestions());
+    private void Forget() => (_legality, _suggested) = (null, new Suggested());
 
     public PokemonEditor(Session session, SlotRef at)
     {
@@ -186,14 +186,13 @@ internal sealed partial class PokemonEditor
         if (!pages.Exists(info => info.Id == open))
             open = null;
         var card = Create(Card);
-        var issue = GetIssue(card);
         return new PokemonState(_at, SlotAccess.Describe(_at), _isNew, _pk.Species, SlotMethods.GetSpeciesName(_pk), _pk.Nickname, _pk.CurrentLevel, _pk.IsShiny, _pk.IsEgg,
             Legality.Valid, Legality.Valid ? 0 : Lines(Legality.Report()).Length, SpriteName.Get(_pk, Save), TypeInfo.Get(Save, _pk),
-            GenderName, issue, pages, card.Build(Card), open is null ? null : Create(open).Build(open));
+            GenderName, _pk.Species == 0 ? null : Legalizer.GetProblem(Legality) is { } problem ? new PokemonIssue(problem) : null, pages, card.Build(Card), open is null ? null : Create(open).Build(open));
     }
 
     /// <summary>All that an edit can change. The Pokémon in it are never modified.</summary>
-    private sealed record Snapshot(PKM Pokemon, PKM? Own, SlotRef At, bool IsNew, bool TrainerChanged, bool HandlerChanged, Suggestions Suggested);
+    private sealed record Snapshot(PKM Pokemon, PKM? Own, SlotRef At, bool IsNew, bool TrainerChanged, bool HandlerChanged, Suggested Suggested);
 
     private Snapshot Remember() => new(_pk.Clone(), _own?.Clone(), _at, _isNew, _trainerChanged, _handlerChanged, _suggested);
 
@@ -233,19 +232,7 @@ internal sealed partial class PokemonEditor
     }
 
     /// <summary>Does something that is always a step of its own.</summary>
-    public void Run(string page, string action) => Change(page, form =>
-    {
-        // On the card, these are only there while there is a problem.
-        _ = page != Card ? null : action switch
-        {
-            "suggestMoves" => SuggestMoves(form),
-            "suggestRelearn" => SuggestRelearnMoves(form),
-            "suggestBall" => SuggestBall(form),
-            "suggestMet" => SuggestMet(form),
-            _ => null,
-        };
-        form.Run(action);
-    });
+    public void Run(string page, string action) => Change(page, form => form.Run(action));
 
     /// <summary>What a change would do. It is not stored.</summary>
     public PokemonState Preview(string page, Action<FormBuilder> change, string? open)
@@ -296,36 +283,43 @@ internal sealed partial class PokemonEditor
     }
 
     /// <summary>Works out everything that follows from the rest.</summary>
-    private void Complete()
+    private void Complete() => Complete(_pk, Save);
+
+    /// <inheritdoc cref="Complete()"/>
+    internal static void Complete(PKM pk, SaveFile save)
     {
-        if (SharesPid && PIDVerifier.GetTransferEC(_pk, out var ec))
-            _pk.EncryptionConstant = ec;
-        UpdateStats();
-        UpdateSize();
-        _pk.RefreshChecksum();
+        if (HasPidAsConstant(pk) && PIDVerifier.GetTransferEC(pk, out var ec))
+            pk.EncryptionConstant = ec;
+        UpdateStats(pk, save);
+        UpdateSize(pk);
+        pk.RefreshChecksum();
     }
 
     /// <summary>The part of the data that newer formats encrypt, which starts after the PID and the checksum.</summary>
     private static ReadOnlySpan<byte> GetEncrypted(PKM pk) => pk.Data[8..Math.Min(pk.Data.Length, pk.SIZE_STORED)];
 
     /// <summary>Works out the stats again. This also restores HP, as in PKHeX.</summary>
-    private void UpdateStats()
+    private void UpdateStats() => UpdateStats(_pk, Save);
+
+    private static void UpdateStats(PKM pk, SaveFile save)
     {
         Span<ushort> stats = stackalloc ushort[6];
-        _pk.LoadStats(Save.Personal.GetFormEntry(_pk.Species, _pk.Form), stats);
-        _pk.SetStats(stats);
-        _pk.Stat_Level = _pk.CurrentLevel;
+        pk.LoadStats(save.Personal.GetFormEntry(pk.Species, pk.Form), stats);
+        pk.SetStats(stats);
+        pk.Stat_Level = pk.CurrentLevel;
     }
 
     /// <summary>Works out what depends on the size and the stats.</summary>
-    private void UpdateSize()
+    private void UpdateSize() => UpdateSize(_pk);
+
+    private static void UpdateSize(PKM pk)
     {
-        if (_pk is IScaledSizeValue size)
+        if (pk is IScaledSizeValue size)
         {
             size.ResetHeight();
             size.ResetWeight();
         }
-        if (_pk is ICombatPower power)
+        if (pk is ICombatPower power)
             power.ResetCP();
     }
 
@@ -335,6 +329,13 @@ internal sealed partial class PokemonEditor
         var pk = _pk.Clone();
         if (pk.Species == 0)
             throw new BridgeException("no_species", "Choose a species first.");
+        Tidy(pk);
+        return pk;
+    }
+
+    /// <summary>Closes the gaps that a game would not leave.</summary>
+    internal static void Tidy(PKM pk)
+    {
         pk.FixMoves();
         if (pk.Format >= 6)
         {
@@ -351,7 +352,6 @@ internal sealed partial class PokemonEditor
             }
         }
         pk.RefreshChecksum();
-        return pk;
     }
 
     /// <summary>Puts the Pokémon in its slot. Returns false if there is nothing to store.</summary>

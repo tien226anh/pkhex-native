@@ -5,16 +5,16 @@ namespace PkhexBridge;
 internal sealed partial class PokemonEditor
 {
     /// <summary>Decides which places there are to choose from.</summary>
-    private GameVersion LocationVersion
+    private GameVersion LocationVersion => GetLocationVersion(_pk);
+
+    /// <inheritdoc cref="LocationVersion"/>
+    internal static GameVersion GetLocationVersion(PKM pk)
     {
-        get
-        {
-            if (Format == 2)
-                return GameVersion.C;
-            if (GameUtil.GetMetLocationVersionGroup(_pk.Version) is not GameVersion.Invalid && _pk.Version is not GameVersion.Any)
-                return _pk.Version;
-            return _pk.Context.GetSingleGameVersion();
-        }
+        if (pk.Format == 2)
+            return GameVersion.C;
+        if (GameUtil.GetMetLocationVersionGroup(pk.Version) is not GameVersion.Invalid && pk.Version is not GameVersion.Any)
+            return pk.Version;
+        return pk.Context.GetSingleGameVersion();
     }
 
     private void AddMet(FormBuilder form)

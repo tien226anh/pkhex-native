@@ -11,7 +11,8 @@ internal sealed partial class PokemonEditor
     private bool HasHeldItem => Format >= 2 && Save is not (SAV7b or SAV8LA or Bank7);
 
     /// <summary>Generation 3 to 5 Pokémon use the PID as encryption constant in later formats.</summary>
-    private bool SharesPid => Format >= 6 && _pk.Generation is 3 or 4 or 5;
+    private bool SharesPid => HasPidAsConstant(_pk);
+    private static bool HasPidAsConstant(PKM pk) => pk.Format >= 6 && pk.Generation is 3 or 4 or 5;
 
     private void AddMain(FormBuilder form)
     {
@@ -311,24 +312,22 @@ internal sealed partial class PokemonEditor
     private bool IsBlueBasculin => _pk is { Context: EntityContext.Gen5, Species: (ushort)Species.Basculin, Form: 1 };
 
     /// <summary>Which of the species' abilities it has.</summary>
-    private int AbilityIndex
+    private int AbilityIndex => IsBlueBasculin && _pk.Ability == (int)Ability.Reckless && _pk is not PK5 { HiddenAbility: true } ? BasculinReckless : GetAbilityIndex(_pk);
+
+    /// <summary>Which of the species' abilities a Pokémon has.</summary>
+    internal static int GetAbilityIndex(PKM pk)
     {
-        get
-        {
-            if (Format >= 6)
-                return AbilityVerifier.IsValidAbilityBits(_pk.AbilityNumber) ? _pk.AbilityNumber >> 1 : 0;
-            var info = _pk.PersonalInfo;
-            if (_pk is G3PKM pk3)
-                return pk3.AbilityBit && info.AbilityCount > 1 ? 1 : 0;
-            if (_pk is PK5 { HiddenAbility: true })
-                return 2;
-            if (IsBlueBasculin && _pk.Ability == (int)Ability.Reckless)
-                return BasculinReckless;
-            var index = info.GetIndexOfAbility(_pk.Ability);
-            if (index == 0 && info is IPersonalAbility12 { IsAbility12Same: true })
-                return Math.Max(0, _pk.PIDAbility);
-            return Math.Clamp(index, 0, 2);
-        }
+        if (pk.Format >= 6)
+            return AbilityVerifier.IsValidAbilityBits(pk.AbilityNumber) ? pk.AbilityNumber >> 1 : 0;
+        var info = pk.PersonalInfo;
+        if (pk is G3PKM pk3)
+            return pk3.AbilityBit && info.AbilityCount > 1 ? 1 : 0;
+        if (pk is PK5 { HiddenAbility: true })
+            return 2;
+        var index = info.GetIndexOfAbility(pk.Ability);
+        if (index == 0 && info is IPersonalAbility12 { IsAbility12Same: true })
+            return Math.Max(0, pk.PIDAbility);
+        return Math.Clamp(index, 0, 2);
     }
 
     private void AddAbility(FormBuilder form, List<FormField> fields)

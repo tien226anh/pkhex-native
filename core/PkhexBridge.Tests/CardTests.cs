@@ -81,33 +81,13 @@ public class CardTests
     }
 
     [Fact]
-    public void The_first_problem_comes_with_its_solution()
-    {
-        var save = PokemonRulesTests.OpenSample(GameVersion.B2);
-        Assert.True(Load(save).GetProperty("legal").GetBoolean());
-        var state = Set(save, "moves", "move1", (int)Move.Spore);
-        var issue = state.GetProperty("issue");
-        Assert.Contains("Move", issue.GetProperty("text").GetString());
-        var fix = issue.GetProperty("fix");
-        Assert.Equal("suggestMoves", fix.GetProperty("id").GetString());
-        var text = issue.GetProperty("text").GetString();
-        var question = fix.GetProperty("confirm").GetString()!;
-        state = Act(save, "card", "suggestMoves");
-        // What it said is what it did.
-        Assert.All(Enumerable.Range(0, 4), i => Assert.Contains(Data(save).GetBoxSlotAtIndex(0, 0).GetMove(i) is var move and > 0 ? GameInfo.Strings.Move[move] : "", question));
-        Assert.False(state.TryGetProperty("issue", out var next) && next.ValueKind != JsonValueKind.Null && next.GetProperty("text").GetString() == text);
-        Close(save);
-    }
-
-    [Fact]
-    public void A_problem_without_a_solution_has_no_button()
+    public void Only_an_illegal_Pokemon_has_a_problem()
     {
         var save = PokemonRulesTests.OpenSample(GameVersion.B2);
         var state = Load(save);
-        foreach (var stat in (string[])["hp", "atk", "def"])
-            state = Set(save, "stats", $"ev.{stat}", 252);
-        var issue = state.GetProperty("issue");
-        Assert.False(issue.TryGetProperty("fix", out var fix) && fix.ValueKind != JsonValueKind.Null, issue.ToString());
+        Assert.False(state.TryGetProperty("issue", out var none) && none.ValueKind != JsonValueKind.Null);
+        state = Set(save, "moves", "move1", (int)Move.Spore);
+        Assert.Contains("Move", state.GetProperty("issue").GetProperty("text").GetString());
         Close(save);
     }
 

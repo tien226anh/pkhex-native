@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.pkhexnative.core.FormAction
 import app.pkhexnative.core.FormField
 import app.pkhexnative.core.PageInfo
 import app.pkhexnative.core.PokemonIssue
@@ -92,6 +91,7 @@ fun PokemonCard(pokemon: PokemonState, state: EditorState, boxes: BoxState, alon
                 Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
+        state.fixing?.let { FixDialog(it.found, state::applyFix, state::closeFix) }
     }
 
 @Composable
@@ -112,7 +112,7 @@ private fun Content(pokemon: PokemonState, state: EditorState, modifier: Modifie
 
     LazyColumn(Modifier.fillMaxSize(), list) {
         item("card hero") { CardHero(pokemon, card, state) }
-        pokemon.issue?.let { item("card issue") { Issue(it, state.card, Modifier.padding(start = SIDE, end = SIDE, top = 8.dp)) } }
+        pokemon.issue?.let { item("card issue") { Issue(it, state::findFix, Modifier.padding(start = SIDE, end = SIDE, top = 8.dp)) } }
         item("card facts") { Facts(card, state.card, space.width, Modifier.padding(horizontal = SIDE - 8.dp, vertical = 3.dp)) }
         item("card stats") { Stats(card, state, wide = space.width >= 400.dp, Modifier.padding(horizontal = SIDE)) }
         card.moves?.let { item("card moves") { Moves(it, state.card, Modifier.padding(horizontal = SIDE).padding(top = 6.dp, bottom = 12.dp)) } }
@@ -195,9 +195,9 @@ private fun Modifier.swipe(onStep: (direction: Int) -> Unit) = pointerInput(onSt
     }
 }
 
-/** The first problem, and what solves it. */
+/** The first problem, and a button that solves all of them. */
 @Composable
-private fun Issue(issue: PokemonIssue, state: FormState, modifier: Modifier) = Surface(
+private fun Issue(issue: PokemonIssue, onFix: () -> Unit, modifier: Modifier) = Surface(
     modifier.fillMaxWidth(), MaterialTheme.shapes.small, MaterialTheme.colorScheme.errorContainer,
 ) {
     // The button goes below a text that is too long to be beside it.
@@ -208,7 +208,7 @@ private fun Issue(issue: PokemonIssue, state: FormState, modifier: Modifier) = S
             issue.text, Modifier.padding(top = 2.dp, end = 8.dp, bottom = 2.dp), MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 4, overflow = TextOverflow.Ellipsis,
         )
-        issue.fix?.let { fix: FormAction -> ActionButton(fix.label, { state.run(fix) }, weight = Weight.Quiet) }
+        ActionButton("Fix", onFix, weight = Weight.Quiet)
     }
 }
 

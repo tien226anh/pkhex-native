@@ -1,6 +1,8 @@
 package app.pkhexnative
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -24,7 +26,12 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Density
+import app.pkhexnative.core.PokemonChange
+import app.pkhexnative.core.PokemonFix
 import app.pkhexnative.core.SlotRef
+import app.pkhexnative.features.pokemon.FixDialog
+import app.pkhexnative.ui.AppTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -49,12 +56,12 @@ class PokemonCardTest : ScreenTest() {
     fun everythingIsOnOnePage() = runScreenTest {
         val size = DESKTOP
         start(size, "brilliant-diamond.bin")
-        // With a problem that has a solution, because its button needs the most room.
+        // With a problem, because its text and button need the most room.
         state.editor.open(SlotRef.box(0, 0))
         settle()
         state.editor.card.set(state.editor.pokemon!!.card.sections.first { it.title == "Moves" }.table!!.rows[0].cells[0]!!, JsonPrimitive(150))
         settle()
-        assertNotNull(state.editor.pokemon!!.issue?.fix)
+        assertNotNull(state.editor.pokemon!!.issue)
         for (text in listOf("Bulbasaur", "Level 16", "Grass", "Nature", "Ability", "Held item", "Species", "Stats", "Moves", "Delete")) {
             onAllNodes(hasText(text)).onLast().assertInside(size)
         }
@@ -155,27 +162,97 @@ class PokemonCardTest : ScreenTest() {
         assertEquals("31", stats().rows[1].cells[1]!!.value!!.content)
     }
 
-    @Test
-    fun aProblemComesWithWhatSolvesIt() = runScreenTest {
-        start(DESKTOP, "brilliant-diamond.bin")
+    /** Opens a legal Pokémon and gives it a move that it cannot learn. */
+    private fun ComposeUiTest.breakMove() {
         state.editor.open(SlotRef.box(0, 0))
         settle()
         state.editor.card.set(state.editor.pokemon!!.card.sections.first { it.title == "Moves" }.table!!.rows[0].cells[0]!!, JsonPrimitive(150)) // Splash
         settle()
+    }
+
+    @Test
+    fun aProblemIsFixedInOneStep() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
+        breakMove()
         val issue = assertNotNull(state.editor.pokemon!!.issue)
         onNodeWithText(issue.text).assertInside(DESKTOP)
         screenshot("card-issue")
-        click(assertNotNull(issue.fix).label)
-        waitFor("Change the moves to")
-        click("Continue")
+
+        // It shows what would change, and nothing changes yet.
+        val broken = state.editor.pokemon
+        click("Fix")
+        waitFor("Make it legal?")
+        waitFor("Move: Splash to ")
+        screenshot("card-fix")
+        click("Cancel")
+        assertEquals(broken, state.editor.pokemon)
+        onNodeWithText("Make it legal?").assertDoesNotExist()
+
+        click("Fix")
+        waitFor("Make it legal?")
+        click("Change")
         assertTrue(state.editor.pokemon!!.legal, state.editor.pokemon!!.issue?.text)
-        press("Undo")
+        waitFor("${state.editor.pokemon!!.name} is legal now.")
+        click("Undo")
         assertFalse(state.editor.pokemon!!.legal)
+        assertEquals(broken, state.editor.pokemon)
 
         // The whole report is one tap away.
         onNode(hasText("problem", substring = true) and hasText(issue.text).not()).performClick()
         settle()
         assertEquals("legality", state.editor.pokemon!!.page!!.id)
+    }
+
+    @Test
+    fun aSearchThatWasClosedShowsNothing() = runScreenTest {
+        start(DESKTOP, "brilliant-diamond.bin")
+        breakMove()
+        state.editor.findFix()
+        assertNotNull(state.editor.fixing)
+        state.editor.closeFix()
+        settle()
+        assertNull(state.editor.fixing)
+        assertFalse(state.editor.pokemon!!.legal)
+    }
+
+    @Test
+    fun whatWouldChangeIsReadableEverywhere() {
+        val changes = listOf(PokemonChange("Shiny", "Yes", "No", important = true), PokemonChange("Trainer", "Ash (12345/54321)", "Misty (00001/00002)", important = true)) +
+                List(30) { PokemonChange("Met at", "a mysterious place that is far away $it", "Route 201") }
+        val looks = mapOf(
+            "changes" to PokemonFix(changes),
+            "nothing" to PokemonFix(emptyList(), "Unable to match an encounter from origin game."),
+            "running" to null,
+        )
+        for (dark in listOf(false, true)) for (scale in listOf(1f, 1.3f)) for ((name, found) in looks) runScreenTest {
+            var applied = 0
+            var closed = 0
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                    AppTheme(dark) { FixDialog(found, { applied++ }, { closed++ }) }
+                }
+            }
+            if (found == null) mainClock.autoAdvance = false // the circle turns forever
+            else screenshot("fix-$name-${if (dark) "dark" else "light"}${if (scale > 1) "-large" else ""}")
+            when (name) {
+                "changes" -> {
+                    onNode(hasText("Shiny: Yes to No") and hasContentDescription("Important")).assertIsDisplayed()
+                    onNodeWithText("Change").performClick()
+                    assertEquals(1 to 0, applied to closed)
+                }
+                "nothing" -> {
+                    onNodeWithText("Unable to match an encounter from origin game.", substring = true).assertIsDisplayed()
+                    onNodeWithText("Change").assertDoesNotExist()
+                    onNodeWithText("Close").performClick()
+                    assertEquals(0 to 1, applied to closed)
+                }
+                else -> {
+                    onNodeWithText("Looking for a solution").assertIsDisplayed()
+                    onNodeWithText("Cancel").performClick()
+                    assertEquals(0 to 1, applied to closed)
+                }
+            }
+        }
     }
 
     @Test

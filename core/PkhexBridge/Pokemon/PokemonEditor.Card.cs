@@ -35,59 +35,6 @@ internal sealed partial class PokemonEditor
         }
     }
 
-    // The first problem
-
-    /// <summary>The first problem that PKHeX lists, with the suggestion that solves it if there is one.</summary>
-    /// <param name="form">The card, which gets the action.</param>
-    private PokemonIssue? GetIssue(FormBuilder form)
-    {
-        if (_pk.Species == 0 || Legality.Valid || Lines(Legality.Report()) is not [var problem, ..])
-            return null;
-        var fix = GetProblemKind() switch
-        {
-            CheckIdentifier.CurrentMove => SuggestMoves(form),
-            CheckIdentifier.RelearnMove => SuggestRelearnMoves(form),
-            CheckIdentifier.Ball => SuggestBall(form),
-            CheckIdentifier.Encounter or CheckIdentifier.Level => SuggestMet(form),
-            _ => null,
-        };
-        const string invalid = "Invalid: ";
-        return new PokemonIssue(problem.StartsWith(invalid) ? problem[invalid.Length..] : problem,
-            fix is { Disabled: false } && Solves(form, fix, problem) ? fix : null);
-    }
-
-    /// <summary>What the first line of the report is about.</summary>
-    private CheckIdentifier? GetProblemKind()
-    {
-        if (Array.Exists(Legality.Info.Moves, move => !move.Valid))
-            return CheckIdentifier.CurrentMove;
-        if (Format >= 6 && Array.Exists(Legality.Info.Relearn, move => !move.Valid))
-            return CheckIdentifier.RelearnMove;
-        foreach (var check in Legality.Results)
-        {
-            if (!check.Valid)
-                return check.Identifier;
-        }
-        return null;
-    }
-
-    /// <summary>Tries a suggestion. Some only solve a part of the problem, or another one.</summary>
-    private bool Solves(FormBuilder form, FormAction fix, string problem)
-    {
-        var (pk, legality) = (_pk, _legality);
-        _pk = pk.Clone();
-        try
-        {
-            form.Run(fix.Id);
-            Complete();
-            return !Lines(new LegalityAnalysis(_pk, Save.Personal, SlotAccess.GetStorageType(Save, _at)).Report()).Contains(problem);
-        }
-        finally
-        {
-            (_pk, _legality) = (pk, legality);
-        }
-    }
-
     // Summaries
 
     private string? Summarize(string page) => page switch
@@ -119,7 +66,7 @@ internal sealed partial class PokemonEditor
 
     private static string Count(int count, string what) => count switch { 0 => $"No {what}s", 1 => $"1 {what}", _ => $"{count} {what}s" };
 
-    private static string Name(IReadOnlyList<ComboItem> items, int value) => items.FirstOrDefault(item => item.Value == value)?.Text ?? $"#{value}";
+    internal static string Name(IReadOnlyList<ComboItem> items, int value) => items.FirstOrDefault(item => item.Value == value)?.Text ?? $"#{value}";
 
     private string? GenderName => _pk.Species == 0 || Format < 2 ? null : _pk.Gender switch { 0 => "Male", 1 => "Female", _ => null };
 
@@ -137,7 +84,7 @@ internal sealed partial class PokemonEditor
         return Name(Lists.Get(Lists.Locations(LocationVersion, _pk.Context, egg: false)), _pk.MetLocation);
     }
 
-    private static string GetTeraName(MoveType type) =>
+    internal static string GetTeraName(MoveType type) =>
         GameInfo.Strings.types[(int)type == TeraTypeUtil.Stellar ? TeraTypeUtil.StellarTypeDisplayStringIndex : (int)type];
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The project keeps all of PKHeX.Core.")]

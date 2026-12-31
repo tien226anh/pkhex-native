@@ -25,8 +25,17 @@ internal sealed record PokemonState(
     SlotRef At, string Place, bool IsNew, int SpeciesId, string Species, string Nickname, int Level, bool Shiny, bool Egg,
     bool Legal, int Problems, string Sprite, IReadOnlyList<TypeInfo> Types, string? Gender, PokemonIssue? Issue, IReadOnlyList<PageInfo> Pages, FormPage Card, FormPage? Page);
 
-/// <param name="Fix">An action of the card that solves it.</param>
-internal sealed record PokemonIssue(string Text, FormAction? Fix);
+internal sealed record PokemonIssue(string Text);
+
+internal sealed record PokemonFixArgs(int Save, string? Open = null);
+
+/// <summary>What would make the Pokémon legal.</summary>
+/// <param name="Changes">What matters most comes first. Empty if nothing was found.</param>
+/// <param name="Problem">The problem that is left if nothing was found.</param>
+internal sealed record PokemonFix(IReadOnlyList<PokemonChange> Changes, string? Problem = null);
+
+/// <param name="Important">Something is lost that the user may care about.</param>
+internal sealed record PokemonChange(string Label, string Before, string After, bool Important = false);
 
 /// <param name="Parent">The page that leads to this one, for pages that are not tabs.</param>
 /// <param name="Summary">What is on the page, in one line.</param>
@@ -54,6 +63,13 @@ internal static class PokemonMethods
         {
             var editor = Editor(args.Save);
             editor.Run(args.Page, args.Action);
+            return Changed(args.Save, editor.Describe(args.Open));
+        });
+        methods.Add("pokemon.fix", json.PokemonFixArgs, json.ResultPokemonFix, (args, _) => Editor(args.Save).FindFix());
+        methods.Add("pokemon.fix.apply", json.PokemonFixArgs, json.ResultPokemonChanged, (args, _) =>
+        {
+            var editor = Editor(args.Save);
+            editor.ApplyFix();
             return Changed(args.Save, editor.Describe(args.Open));
         });
         methods.Add("pokemon.legalMoves", json.PokemonArgs, json.ResultLegalMoves, (args, _) => new LegalMoves(Editor(args.Save).GetLegalMoves()));

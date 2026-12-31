@@ -4,18 +4,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.pkhexnative.AppState
+import app.pkhexnative.Notice
 import app.pkhexnative.core.FormAction
 import app.pkhexnative.core.FormField
 import app.pkhexnative.core.FormPage
 import app.pkhexnative.core.PkhexCore
 import app.pkhexnative.core.PkhexException
 import app.pkhexnative.core.PokemonChanged
+import app.pkhexnative.core.PokemonFix
 import app.pkhexnative.core.PokemonState
 import app.pkhexnative.core.SaveInfo
 import app.pkhexnative.core.SlotRef
+import app.pkhexnative.core.applyFix
 import app.pkhexnative.core.applySet
 import app.pkhexnative.core.closePokemon
 import app.pkhexnative.core.editImport
+import app.pkhexnative.core.findFix
 import app.pkhexnative.core.legalMoves
 import app.pkhexnative.core.loadPokemon
 import app.pkhexnative.core.pokemonPage
@@ -47,6 +51,13 @@ class EditorState internal constructor(
     val section: FormState = PageForm { pokemon?.page }
 
     private var legalMoves by mutableStateOf<Set<Int>?>(null)
+
+    /** The search for what makes the Pokémon legal, while it is on screen. */
+    var fixing by mutableStateOf<Fixing?>(null)
+        private set
+
+    /** @property found null while the search is running */
+    class Fixing(val found: PokemonFix? = null)
 
     // Opening and closing
 
@@ -89,6 +100,7 @@ class EditorState internal constructor(
 
     private fun reset() {
         pokemon = null
+        fixing = null
         legalMoves = null
         forget()
     }
@@ -155,6 +167,39 @@ class EditorState internal constructor(
         val changed = withContext(worker) { core.editImport(save, item, at) }
         legalMoves = null
         show(changed.save, changed.pokemon)
+    }
+
+    // Making it legal
+
+    fun findFix() {
+        val search = Fixing()
+        fixing = search
+        app.run {
+            try {
+                leave()
+                // Closed before it began, or the Pokémon is gone.
+                if (fixing !== search) return@run
+                val save = app.save ?: return@run
+                val found = withContext(worker) { core.findFix(save) }
+                if (fixing === search) fixing = Fixing(found)
+            } finally {
+                if (fixing === search) fixing = null
+            }
+        }
+    }
+
+    /** Changes nothing. A search that is still running ends by itself. */
+    fun closeFix() {
+        fixing = null
+    }
+
+    fun applyFix() {
+        fixing = null
+        app.run {
+            val save = app.save ?: return@run
+            change { core.applyFix(save, pokemon?.page?.id) }
+            app.tell(Notice("${pokemon?.name} is legal now."))
+        }
     }
 
     // Dragging a slider
